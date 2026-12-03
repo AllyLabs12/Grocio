@@ -11,6 +11,8 @@ import { ListDetailScreen } from './screens/ListDetailScreen.js';
 export function App() {
   const [session, setSession] = useState(undefined); // undefined = loading
   const [householdId, setHouseholdId] = useState(null);
+  const [householdError, setHouseholdError] = useState(null);
+  const [retryTick, setRetryTick] = useState(0);
   const [stack, setStack] = useState([{ name: 'home', params: {} }]);
 
   useEffect(() => {
@@ -20,11 +22,17 @@ export function App() {
 
   useEffect(() => {
     if (session?.user?.id) {
-      ensureDefaultHousehold(session.user.id).then(setHouseholdId).catch(console.error);
+      setHouseholdError(null);
+      ensureDefaultHousehold(session.user.id)
+        .then(setHouseholdId)
+        .catch((err) => {
+          console.error(err);
+          setHouseholdError(err.message || 'Could not set up your household.');
+        });
     } else {
       setHouseholdId(null);
     }
-  }, [session?.user?.id]);
+  }, [session?.user?.id, retryTick]);
 
   const push = useCallback((name, params = {}) => {
     setStack((s) => [...s, { name, params }]);
@@ -41,6 +49,15 @@ export function App() {
   }
   if (!session) {
     return html`<${AuthScreen} />`;
+  }
+  if (householdError) {
+    return html`<div class="app-shell"><div class="content">
+      <div class="card">
+        <p>Something went wrong setting up your household:</p>
+        <p class="hint" style=${{ color: 'var(--danger)' }}>${householdError}</p>
+        <button class="btn btn-primary" onClick=${() => setRetryTick((t) => t + 1)}>Try again</button>
+      </div>
+    </div></div>`;
   }
   if (!householdId) {
     return html`<div class="app-shell"><div class="content"><p>Setting up your household…</p></div></div>`;
