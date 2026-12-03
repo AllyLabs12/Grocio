@@ -1,0 +1,11 @@
+{
+  "name": "grocio",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Grocio — Your Groceries & Shopping Companion, by Shoppe5",
+  "scripts": {
+    "dev": "python3 -m http.server 5173",
+    "serve": "python3 -m http.server 5173"
+  }
+}

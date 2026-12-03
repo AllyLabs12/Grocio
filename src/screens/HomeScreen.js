@@ -1,0 +1,46 @@
+import React, { useEffect, useState } from 'react';
+import { html } from '../lib/html.js';
+import { fetchLists, signOut } from '../lib/data.js';
+
+const TYPE_LABEL = {
+  recurring: 'Recurring',
+  ad_hoc: 'Ad-hoc',
+  event: 'Event',
+  recipe_derived: 'From recipe',
+};
+
+export function HomeScreen({ nav, householdId }) {
+  const [lists, setLists] = useState(null);
+
+  const reload = () => fetchLists(householdId).then(setLists).catch(console.error);
+  useEffect(() => { reload(); }, [householdId]);
+
+  return html`
+    <div class="app-shell">
+      <div class="topbar">
+        <h1><span class="brand">Grocio</span></h1>
+        <button class="icon-btn" title="Sign out" onClick=${() => signOut()}>⎋</button>
+      </div>
+      <div class="content">
+        ${lists === null && html`<p>Loading…</p>`}
+        ${lists && lists.length === 0 &&
+          html`<div class="empty-state">
+            <div class="big">🧺</div>
+            <p>No lists yet. Start your first one.</p>
+          </div>`}
+        ${lists && lists.map(
+          (l) => html`
+            <div class="card list-card" key=${l.id} onClick=${() => nav.push('listDetail', { list: l })}>
+              <div>
+                <div class="name">${l.name}</div>
+                <div class="meta">${l.cycle_label || new Date(l.created_at).toLocaleDateString()}</div>
+              </div>
+              <span class="badge">${TYPE_LABEL[l.list_type] || l.list_type}</span>
+            </div>
+          `
+        )}
+      </div>
+      <button class="fab" onClick=${() => nav.push('newList')}>+ New list</button>
+    </div>
+  `;
+}

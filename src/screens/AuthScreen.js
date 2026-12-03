@@ -1,0 +1,52 @@
+import React, { useState } from 'react';
+import { html } from '../lib/html.js';
+import { sendMagicLink } from '../lib/data.js';
+
+export function AuthScreen() {
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await sendMagicLink(email.trim());
+      setSent(true);
+    } catch (err) {
+      setError(err.message || 'Could not send link. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return html`
+    <div class="auth-wrap">
+      <div class="logo">🛒 Grocio</div>
+      <div class="tagline">Your groceries & shopping companion</div>
+      ${sent
+        ? html`<div class="card">
+            <p>Check <strong>${email}</strong> for a sign-in link.</p>
+            <p class="hint">Didn't get it? Check spam, or go back and try again.</p>
+            <button class="btn btn-secondary" onClick=${() => setSent(false)}>Use a different email</button>
+          </div>`
+        : html`<form class="card" onSubmit=${submit}>
+            <label class="hint">Email</label>
+            <input
+              type="email"
+              required
+              placeholder="you@example.com"
+              value=${email}
+              onInput=${(e) => setEmail(e.target.value)}
+            />
+            <div style=${{ height: '12px' }} />
+            <button class="btn btn-primary" type="submit" disabled=${busy}>
+              ${busy ? 'Sending…' : 'Send sign-in link'}
+            </button>
+            ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
+          </form>`}
+    </div>
+  `;
+}
