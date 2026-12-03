@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { html } from '../lib/html.js';
 import { fetchLists, signOut } from '../lib/data.js';
+import { IconHouseHeart, IconGear, IconPower } from '../lib/icons.js';
+import { ThemeToggle } from '../components/ThemeToggle.js';
 
 export function HomeScreen({ nav, householdId }) {
   const [lists, setLists] = useState(null);
@@ -12,10 +14,11 @@ export function HomeScreen({ nav, householdId }) {
     <div class="app-shell">
       <div class="topbar">
         <h1><span class="brand">Grocio</span></h1>
-        <button class="icon-btn" title="Household" onClick=${() => nav.push('household')}>👥</button>
+        <button class="icon-btn" title="Household" onClick=${() => nav.push('household')}><${IconHouseHeart} /></button>
         <button class="icon-btn" title="Groups" onClick=${() => nav.push('groups')}>🎉</button>
-        <button class="icon-btn" title="Master List Builder" onClick=${() => nav.push('catalog')}>🗂</button>
-        <button class="icon-btn" title="Sign out" onClick=${() => signOut()}>⎋</button>
+        <button class="icon-btn" title="Master List Builder" onClick=${() => nav.push('catalog')}><${IconGear} /></button>
+        <${ThemeToggle} />
+        <button class="icon-btn" title="Sign out" onClick=${() => signOut()}><${IconPower} /></button>
       </div>
       <div class="content">
         ${lists === null && html`<p>Loading…</p>`}

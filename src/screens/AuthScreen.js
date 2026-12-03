@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { html } from '../lib/html.js';
 import { sendMagicLink } from '../lib/data.js';
+import { ThemeToggle } from '../components/ThemeToggle.js';
 
 export function AuthScreen() {
   const [email, setEmail] = useState('');
@@ -24,6 +25,7 @@ export function AuthScreen() {
 
   return html`
     <div class="auth-wrap">
+      <div style=${{ position: 'absolute', top: 16, right: 16 }}><${ThemeToggle} /></div>
       <div class="logo">🛒 Grocio</div>
       <div class="tagline">Your groceries & shopping companion</div>
       ${sent
