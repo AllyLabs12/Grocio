@@ -2,18 +2,26 @@ import React, { useState } from 'react';
 import { html } from '../lib/html.js';
 import { sendMagicLink } from '../lib/data.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
+import { getRememberMe, setRememberMe } from '../lib/rememberMe.js';
 
 export function AuthScreen() {
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [remember, setRemember] = useState(getRememberMe);
 
   const submit = async (e) => {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
+      // Recorded before the link is sent: this is read again once the
+      // magic-link callback actually writes the session (after the user
+      // taps the link in their email), to decide whether that session goes
+      // into localStorage (stays signed in after closing the browser) or
+      // sessionStorage (signed out once the browser/tab closes).
+      setRememberMe(remember);
       await sendMagicLink(email.trim());
       setSent(true);
     } catch (err) {
@@ -43,6 +51,10 @@ export function AuthScreen() {
               value=${email}
               onInput=${(e) => setEmail(e.target.value)}
             />
+            <label class="checkbox-row">
+              <input type="checkbox" checked=${remember} onChange=${(e) => setRemember(e.target.checked)} />
+              <span>Keep me signed in on this device</span>
+            </label>
             <div style=${{ height: '12px' }} />
             <button class="btn btn-primary" type="submit" disabled=${busy}>
               ${busy ? 'Sending…' : 'Send sign-in link'}
