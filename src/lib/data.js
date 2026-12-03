@@ -83,7 +83,17 @@ function applyItemOverride(item, overridesByItemId) {
   };
 }
 
+// Builds the "global or mine" OR-filter string for categories/items. When
+// householdId is null (e.g. a group-scoped list, which has no catalog of
+// its own) this collapses to "global only" — a plain `household_id.eq.null`
+// is not valid PostgREST syntax, so it must be left out rather than
+// stringified.
+function householdOrGlobalFilter(householdId) {
+  return householdId ? `household_id.is.null,household_id.eq.${householdId}` : 'household_id.is.null';
+}
+
 async function fetchItemOverridesMap(householdId) {
+  if (!householdId) return new Map();
   const { data, error } = await supabase
     .from('catalog_item_overrides')
     .select('*')
@@ -93,6 +103,7 @@ async function fetchItemOverridesMap(householdId) {
 }
 
 async function fetchCategoryOverridesMap(householdId) {
+  if (!householdId) return new Map();
   const { data, error } = await supabase
     .from('catalog_category_overrides')
     .select('*')
@@ -105,7 +116,7 @@ export async function fetchCategories(householdId) {
   const { data, error } = await supabase
     .from('categories')
     .select('id, name, sort_order, household_id, default_allowed_units')
-    .or(`household_id.is.null,household_id.eq.${householdId}`)
+    .or(householdOrGlobalFilter(householdId))
     .order('sort_order');
   if (error) throw error;
 
@@ -126,7 +137,7 @@ export async function fetchItemsByCategory(categoryId, householdId) {
     .from('items')
     .select('id, name, default_unit, category_id, household_id, allowed_units')
     .eq('category_id', categoryId)
-    .or(`household_id.is.null,household_id.eq.${householdId}`)
+    .or(householdOrGlobalFilter(householdId))
     .order('name');
   if (error) throw error;
 
@@ -141,7 +152,7 @@ export async function searchItems(query, householdId) {
     .from('items')
     .select('id, name, default_unit, category_id, household_id, allowed_units, categories(name)')
     .ilike('name', `%${query}%`)
-    .or(`household_id.is.null,household_id.eq.${householdId}`)
+    .or(householdOrGlobalFilter(householdId))
     .order('name')
     .limit(30);
   if (error) throw error;
@@ -169,7 +180,7 @@ export async function createCustomItem({ name, categoryId, defaultUnit, allowedU
     .select()
     .single();
   if (error) throw error;
-  return { ...data, _own: true };
+  return { ...data, _own: !!householdId };
 }
 
 // ---------- Master List Builder (household catalog management) ----------
@@ -179,7 +190,7 @@ export async function fetchCatalogForBuilder(householdId) {
   const { data: items, error } = await supabase
     .from('items')
     .select('id, name, default_unit, allowed_units, category_id, household_id')
-    .or(`household_id.is.null,household_id.eq.${householdId}`)
+    .or(householdOrGlobalFilter(householdId))
     .order('name');
   if (error) throw error;
 
@@ -463,8 +474,18 @@ export async function addBrand({ itemId, name, userId, householdId }) {
 export async function fetchLists(householdId) {
   const { data, error } = await supabase
     .from('lists')
-    .select('id, name, status, created_at, description')
+    .select('id, name, status, created_at, description, household_id, group_id')
     .eq('household_id', householdId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchListsForGroup(groupId) {
+  const { data, error } = await supabase
+    .from('lists')
+    .select('id, name, status, created_at, description, household_id, group_id')
+    .eq('group_id', groupId)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data;
@@ -473,14 +494,17 @@ export async function fetchLists(householdId) {
 // Lists no longer ask the user for a type/frequency up front — every list is
 // stored internally as 'ad_hoc' (the schema still supports 'recurring' for a
 // future cycle-based view, just not surfaced in this UI). An optional free
-// text description replaces it.
-export async function createList({ name, householdId, userId, description }) {
+// text description replaces it. A list belongs to exactly one of a
+// household or a group — pass groupId instead of householdId for a
+// group-scoped (e.g. event/potluck) list.
+export async function createList({ name, householdId, groupId, userId, description }) {
   const { data, error } = await supabase
     .from('lists')
     .insert({
       name,
       list_type: 'ad_hoc',
-      household_id: householdId,
+      household_id: groupId ? null : householdId,
+      group_id: groupId ?? null,
       created_by: userId,
       description: description?.trim() || null,
     })
@@ -565,5 +589,189 @@ export async function upsertItemPreference({ householdId, itemId, lastUnit, last
     },
     { onConflict: 'household_id,item_id' }
   );
+  if (error) throw error;
+}
+
+// ---------- Household members & invites ----------
+//
+// Every sign-in bootstraps its own solo household (ensureDefaultHousehold
+// above). To actually share lists with someone, one person invites the
+// other: generate an invite code, the other person redeems it via
+// join_household_via_code (a security-definer RPC — the only way to join a
+// household that already has members; see migration 20261204020000). On
+// success their profile.default_household_id switches to the shared
+// household, so "Primary Household" always means "whichever household this
+// login currently belongs to by default."
+
+export async function fetchHouseholdMembers(householdId) {
+  const { data, error } = await supabase
+    .from('household_members')
+    .select('user_id, role, joined_at, profiles(display_name)')
+    .eq('household_id', householdId)
+    .order('joined_at');
+  if (error) throw error;
+  return data;
+}
+
+export async function getOrCreateHouseholdInviteCode(householdId) {
+  const { data, error } = await supabase
+    .from('households')
+    .select('invite_code')
+    .eq('id', householdId)
+    .single();
+  if (error) throw error;
+  if (data.invite_code) return data.invite_code;
+
+  const code = randomShareCode();
+  const { error: updateErr } = await supabase
+    .from('households')
+    .update({ invite_code: code })
+    .eq('id', householdId);
+  if (updateErr) throw updateErr;
+  return code;
+}
+
+export async function regenerateHouseholdInviteCode(householdId) {
+  const code = randomShareCode();
+  const { error } = await supabase.from('households').update({ invite_code: code }).eq('id', householdId);
+  if (error) throw error;
+  return code;
+}
+
+export async function previewHouseholdInvite(code) {
+  const normalized = code.trim().toUpperCase();
+  const { data, error } = await supabase.rpc('household_name_for_invite_code', { code: normalized });
+  if (error) throw error;
+  if (!data) throw new Error('No household found with that invite code.');
+  return data; // household name
+}
+
+// Joins the household behind the code and makes it this user's new default
+// (primary) household. Their old solo household, if any, is left intact
+// but no longer used — see leaveHousehold for the reverse direction.
+export async function joinHouseholdViaCode(code, userId) {
+  const normalized = code.trim().toUpperCase();
+  const { data: newHouseholdId, error } = await supabase.rpc('join_household_via_code', { code: normalized });
+  if (error) throw error;
+
+  const { error: profileErr } = await supabase
+    .from('profiles')
+    .update({ default_household_id: newHouseholdId })
+    .eq('id', userId);
+  if (profileErr) throw profileErr;
+  return newHouseholdId;
+}
+
+// Leaving your current default household would otherwise strand you with no
+// working household at all, so this immediately bootstraps a fresh solo one
+// and switches your default to it in the same step.
+export async function leaveHousehold(householdId, userId) {
+  const { error } = await supabase
+    .from('household_members')
+    .delete()
+    .eq('household_id', householdId)
+    .eq('user_id', userId);
+  if (error) throw error;
+
+  const { data: profile, error: profileErr } = await supabase
+    .from('profiles')
+    .select('default_household_id')
+    .eq('id', userId)
+    .single();
+  if (profileErr) throw profileErr;
+
+  if (profile.default_household_id === householdId) {
+    return ensureDefaultHousehold(userId);
+  }
+  return profile.default_household_id;
+}
+
+export async function removeHouseholdMember(householdId, userId) {
+  const { error } = await supabase
+    .from('household_members')
+    .delete()
+    .eq('household_id', householdId)
+    .eq('user_id', userId);
+  if (error) throw error;
+}
+
+// ---------- Groups (shared lists across people/households, e.g. a potluck
+// or event, without merging anyone's actual household) ----------
+
+export async function fetchMyGroups(userId) {
+  const { data, error } = await supabase
+    .from('group_members')
+    .select('role, joined_at, groups(id, name, created_by, created_at)')
+    .eq('user_id', userId)
+    .order('joined_at');
+  if (error) throw error;
+  return data.filter((r) => r.groups).map((r) => ({ ...r.groups, _role: r.role }));
+}
+
+export async function createGroup({ name, userId }) {
+  const { data: group, error } = await supabase
+    .from('groups')
+    .insert({ name, created_by: userId })
+    .select()
+    .single();
+  if (error) throw error;
+
+  const { error: memberErr } = await supabase
+    .from('group_members')
+    .insert({ group_id: group.id, user_id: userId, role: 'contributor' });
+  if (memberErr) throw memberErr;
+  return group;
+}
+
+export async function fetchGroupMembers(groupId) {
+  const { data, error } = await supabase
+    .from('group_members')
+    .select('user_id, role, joined_at, profiles(display_name)')
+    .eq('group_id', groupId)
+    .order('joined_at');
+  if (error) throw error;
+  return data;
+}
+
+export async function getOrCreateGroupInviteCode(groupId) {
+  const { data, error } = await supabase.from('groups').select('invite_code').eq('id', groupId).single();
+  if (error) throw error;
+  if (data.invite_code) return data.invite_code;
+
+  const code = randomShareCode();
+  const { error: updateErr } = await supabase.from('groups').update({ invite_code: code }).eq('id', groupId);
+  if (updateErr) throw updateErr;
+  return code;
+}
+
+export async function regenerateGroupInviteCode(groupId) {
+  const code = randomShareCode();
+  const { error } = await supabase.from('groups').update({ invite_code: code }).eq('id', groupId);
+  if (error) throw error;
+  return code;
+}
+
+export async function previewGroupInvite(code) {
+  const normalized = code.trim().toUpperCase();
+  const { data, error } = await supabase.rpc('group_name_for_invite_code', { code: normalized });
+  if (error) throw error;
+  if (!data) throw new Error('No group found with that invite code.');
+  return data; // group name
+}
+
+export async function joinGroupViaCode(code) {
+  const normalized = code.trim().toUpperCase();
+  const { data: groupId, error } = await supabase.rpc('join_group_via_code', { code: normalized });
+  if (error) throw error;
+  return groupId;
+}
+
+export async function leaveGroup(groupId, userId) {
+  const { error } = await supabase.from('group_members').delete().eq('group_id', groupId).eq('user_id', userId);
+  if (error) throw error;
+}
+
+export async function removeGroupMember(groupId, userId) {
+  const { error } = await supabase.from('group_members').delete().eq('group_id', groupId).eq('user_id', userId);
   if (error) throw error;
 }

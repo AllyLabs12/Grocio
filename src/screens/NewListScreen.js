@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { html } from '../lib/html.js';
 import { createList } from '../lib/data.js';
 
-export function NewListScreen({ nav, householdId, user }) {
+export function NewListScreen({ nav, householdId, groupId, user }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
@@ -16,6 +16,7 @@ export function NewListScreen({ nav, householdId, user }) {
         name: name.trim(),
         description,
         householdId,
+        groupId,
         userId: user.id,
       });
       nav.replace('addItems', { list });

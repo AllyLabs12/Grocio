@@ -44,7 +44,12 @@ function buildExportText(listName, description, items) {
   return lines.join('\n').trim();
 }
 
-export function ListDetailScreen({ nav, householdId, list }) {
+export function ListDetailScreen({ nav, list }) {
+  // Household-scoped list: householdId is set and item preferences ("last
+  // used" qty/unit/brand) are tracked per household. Group-scoped list:
+  // household_id is null, so preference tracking is simply skipped — there's
+  // no single household to attribute "usual" quantities to.
+  const householdId = list.household_id ?? null;
   const [items, setItems] = useState(null);
   const [brandCache, setBrandCache] = useState({});
   const [showExport, setShowExport] = useState(false);
@@ -67,7 +72,7 @@ export function ListDetailScreen({ nav, householdId, list }) {
     try {
       await updateListItem(row.id, patch);
       flashToast('Saved');
-      if (row.item_id && (patch.quantity !== undefined || patch.unit !== undefined || patch.brand_id !== undefined)) {
+      if (householdId && row.item_id && (patch.quantity !== undefined || patch.unit !== undefined || patch.brand_id !== undefined)) {
         await upsertItemPreference({
           householdId,
           itemId: row.item_id,

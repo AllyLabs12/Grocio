@@ -9,7 +9,12 @@ import {
 } from '../lib/data.js';
 import { allowedUnitsFor } from '../lib/units.js';
 
-export function AddItemsScreen({ nav, householdId, user, list }) {
+export function AddItemsScreen({ nav, user, list }) {
+  // A list belongs to exactly one of a household or a group. For a
+  // group-scoped list there's no household catalog to draw on, so this
+  // resolves to null and the catalog functions fall back to the global
+  // (shared) catalog only.
+  const householdId = list.household_id ?? null;
   const [categories, setCategories] = useState([]);
   const [activeCategory, setActiveCategory] = useState(null); // category object or null
   const [categoryItems, setCategoryItems] = useState([]);

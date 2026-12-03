@@ -12,6 +12,8 @@ export function HomeScreen({ nav, householdId }) {
     <div class="app-shell">
       <div class="topbar">
         <h1><span class="brand">Grocio</span></h1>
+        <button class="icon-btn" title="Household" onClick=${() => nav.push('household')}>👥</button>
+        <button class="icon-btn" title="Groups" onClick=${() => nav.push('groups')}>🎉</button>
         <button class="icon-btn" title="Master List Builder" onClick=${() => nav.push('catalog')}>🗂</button>
         <button class="icon-btn" title="Sign out" onClick=${() => signOut()}>⎋</button>
       </div>

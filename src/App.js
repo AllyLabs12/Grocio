@@ -7,6 +7,9 @@ import { NewListScreen } from './screens/NewListScreen.js';
 import { AddItemsScreen } from './screens/AddItemsScreen.js';
 import { ListDetailScreen } from './screens/ListDetailScreen.js';
 import { CatalogScreen } from './screens/CatalogScreen.js';
+import { HouseholdScreen } from './screens/HouseholdScreen.js';
+import { GroupsScreen } from './screens/GroupsScreen.js';
+import { GroupDetailScreen } from './screens/GroupDetailScreen.js';
 
 // Tiny stack-based router: { name, params }[]
 export function App() {
@@ -41,8 +44,11 @@ export function App() {
   const pop = useCallback(() => {
     setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
   }, []);
+  // Replaces just the top of the stack (e.g. NewList -> AddItems -> ListDetail
+  // as one flow), rather than wiping the whole history — otherwise "back"
+  // from the finished list would have nowhere left to go.
   const replace = useCallback((name, params = {}) => {
-    setStack(() => [{ name, params }]);
+    setStack((s) => [...s.slice(0, -1), { name, params }]);
   }, []);
 
   if (session === undefined) {
@@ -72,13 +78,19 @@ export function App() {
   if (top.name === 'home') {
     screen = html`<${HomeScreen} nav=${nav} householdId=${householdId} user=${user} />`;
   } else if (top.name === 'newList') {
-    screen = html`<${NewListScreen} nav=${nav} householdId=${householdId} user=${user} />`;
+    screen = html`<${NewListScreen} nav=${nav} householdId=${householdId} groupId=${top.params.groupId ?? null} user=${user} />`;
   } else if (top.name === 'addItems') {
-    screen = html`<${AddItemsScreen} nav=${nav} householdId=${householdId} user=${user} list=${top.params.list} />`;
+    screen = html`<${AddItemsScreen} nav=${nav} user=${user} list=${top.params.list} />`;
   } else if (top.name === 'listDetail') {
-    screen = html`<${ListDetailScreen} nav=${nav} householdId=${householdId} user=${user} list=${top.params.list} />`;
+    screen = html`<${ListDetailScreen} nav=${nav} user=${user} list=${top.params.list} />`;
   } else if (top.name === 'catalog') {
     screen = html`<${CatalogScreen} nav=${nav} householdId=${householdId} user=${user} />`;
+  } else if (top.name === 'household') {
+    screen = html`<${HouseholdScreen} nav=${nav} householdId=${householdId} user=${user} onHouseholdChange=${setHouseholdId} />`;
+  } else if (top.name === 'groups') {
+    screen = html`<${GroupsScreen} nav=${nav} user=${user} />`;
+  } else if (top.name === 'groupDetail') {
+    screen = html`<${GroupDetailScreen} nav=${nav} user=${user} group=${top.params.group} />`;
   } else {
     screen = html`<div class="content"><p>Unknown screen</p></div>`;
   }
