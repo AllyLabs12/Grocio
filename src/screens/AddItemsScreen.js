@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { html } from '../lib/html.js';
 import {
   fetchCategories,
@@ -7,6 +7,7 @@ import {
   createCustomItem,
   addItemsToList,
 } from '../lib/data.js';
+import { allowedUnitsFor } from '../lib/units.js';
 
 export function AddItemsScreen({ nav, householdId, user, list }) {
   const [categories, setCategories] = useState([]);
@@ -17,15 +18,19 @@ export function AddItemsScreen({ nav, householdId, user, list }) {
   const [selected, setSelected] = useState(() => new Map()); // key -> { item_id, custom_name, category_id, unit, name }
   const [saving, setSaving] = useState(false);
 
+  // New-custom-item form state (shown inline when a search has no match)
+  const [newItemCategoryId, setNewItemCategoryId] = useState('');
+  const [newItemUnit, setNewItemUnit] = useState('');
+
   useEffect(() => {
-    fetchCategories().then(setCategories).catch(console.error);
-  }, []);
+    fetchCategories(householdId).then(setCategories).catch(console.error);
+  }, [householdId]);
 
   useEffect(() => {
     if (activeCategory) {
-      fetchItemsByCategory(activeCategory.id).then(setCategoryItems).catch(console.error);
+      fetchItemsByCategory(activeCategory.id, householdId).then(setCategoryItems).catch(console.error);
     }
-  }, [activeCategory?.id]);
+  }, [activeCategory?.id, householdId]);
 
   useEffect(() => {
     const q = query.trim();
@@ -34,10 +39,16 @@ export function AddItemsScreen({ nav, householdId, user, list }) {
       return;
     }
     const t = setTimeout(() => {
-      searchItems(q).then(setSearchResults).catch(console.error);
+      searchItems(q, householdId).then(setSearchResults).catch(console.error);
     }, 200);
     return () => clearTimeout(t);
-  }, [query]);
+  }, [query, householdId]);
+
+  useEffect(() => {
+    // Default the new-item category to wherever the user already is, or "Other"
+    const fallback = categories.find((c) => c.name === 'Other');
+    setNewItemCategoryId(activeCategory?.id ?? fallback?.id ?? categories[0]?.id ?? '');
+  }, [activeCategory?.id, categories]);
 
   const toggle = (it, categoryId) => {
     setSelected((prev) => {
@@ -58,12 +69,20 @@ export function AddItemsScreen({ nav, householdId, user, list }) {
     });
   };
 
+  const newItemCategory = categories.find((c) => c.id === newItemCategoryId);
+  const newItemUnitOptions = allowedUnitsFor(null, newItemCategory);
+
   const addCustom = async () => {
     const name = query.trim();
     if (!name) return;
     try {
-      const catId = activeCategory?.id ?? categories.find((c) => c.name === 'Other')?.id ?? null;
-      const created = await createCustomItem({ name, categoryId: catId, defaultUnit: null, userId: user.id });
+      const created = await createCustomItem({
+        name,
+        categoryId: newItemCategoryId || null,
+        defaultUnit: newItemUnit || null,
+        userId: user.id,
+        householdId,
+      });
       setSelected((prev) => {
         const next = new Map(prev);
         next.set(created.id, {
@@ -76,6 +95,7 @@ export function AddItemsScreen({ nav, householdId, user, list }) {
         return next;
       });
       setQuery('');
+      setNewItemUnit('');
     } catch (err) {
       alert(err.message || 'Could not add item');
     }
@@ -113,6 +133,7 @@ export function AddItemsScreen({ nav, householdId, user, list }) {
               <label for=${`i-${it.id}`}>
                 ${it.name}
                 ${it.categories?.name && html`<span class="hint"> · ${it.categories.name}</span>`}
+                ${it._own && html`<span class="hint"> · yours</span>`}
               </label>
             </div>
           `
@@ -120,6 +141,17 @@ export function AddItemsScreen({ nav, householdId, user, list }) {
         ${searchResults.length === 0 &&
           html`<div class="card">
             <p>No match for "<strong>${query}</strong>".</p>
+            <label class="hint">Category</label>
+            <select value=${newItemCategoryId} onChange=${(e) => { setNewItemCategoryId(e.target.value); setNewItemUnit(''); }}>
+              ${categories.map((c) => html`<option value=${c.id} key=${c.id}>${c.name}</option>`)}
+            </select>
+            <div style=${{ height: '8px' }} />
+            <label class="hint">Unit (optional)</label>
+            <select value=${newItemUnit} onChange=${(e) => setNewItemUnit(e.target.value)}>
+              <option value="">No default unit</option>
+              ${newItemUnitOptions.map((u) => html`<option value=${u} key=${u}>${u}</option>`)}
+            </select>
+            <div style=${{ height: '12px' }} />
             <button class="btn btn-secondary" onClick=${addCustom}>+ Add "${query}" as a new item</button>
           </div>`}
       </div>
@@ -139,7 +171,7 @@ export function AddItemsScreen({ nav, householdId, user, list }) {
                 checked=${selected.has(it.id)}
                 onChange=${() => toggle(it, activeCategory.id)}
               />
-              <label for=${`c-${it.id}`}>${it.name}</label>
+              <label for=${`c-${it.id}`}>${it.name}${it._own && html` <span class="hint">· yours</span>`}</label>
             </div>
           `
         )}
@@ -151,7 +183,7 @@ export function AddItemsScreen({ nav, householdId, user, list }) {
         ${categories.map(
           (c) => html`
             <div class="category-row" key=${c.id} onClick=${() => setActiveCategory(c)}>
-              <span>${c.name}</span>
+              <span>${c.name}${c._own && html` <span class="hint">· yours</span>`}</span>
               <span class="count">›</span>
             </div>
           `

@@ -57,46 +57,385 @@ export async function ensureDefaultHousehold(userId) {
   return household.id;
 }
 
-// ---------- Categories & items (shared catalog) ----------
+// ---------- Categories & items (shared catalog, with per-household overrides) ----------
+//
+// Visibility model: a category/item with household_id = null is the global
+// seed catalog, visible to everyone. A household can:
+//  - add its own categories/items (household_id = their household) — fully
+//    theirs to edit/delete, invisible to everyone else unless shared.
+//  - override a *global* item/category (rename, recategorize, change unit,
+//    or hide it) without touching the shared row — recorded in
+//    catalog_item_overrides / catalog_category_overrides, scoped to their
+//    household only.
+// The fetch functions below merge these three sources into one view.
 
-export async function fetchCategories() {
+function applyItemOverride(item, overridesByItemId) {
+  const ov = overridesByItemId.get(item.id);
+  if (!ov) return item;
+  if (ov.hidden) return null;
+  return {
+    ...item,
+    name: ov.override_name ?? item.name,
+    category_id: ov.override_category_id ?? item.category_id,
+    default_unit: ov.override_unit ?? item.default_unit,
+    allowed_units: ov.override_allowed_units ?? item.allowed_units,
+    _overridden: true,
+  };
+}
+
+async function fetchItemOverridesMap(householdId) {
+  const { data, error } = await supabase
+    .from('catalog_item_overrides')
+    .select('*')
+    .eq('household_id', householdId);
+  if (error) throw error;
+  return new Map(data.map((o) => [o.item_id, o]));
+}
+
+async function fetchCategoryOverridesMap(householdId) {
+  const { data, error } = await supabase
+    .from('catalog_category_overrides')
+    .select('*')
+    .eq('household_id', householdId);
+  if (error) throw error;
+  return new Map(data.map((o) => [o.category_id, o]));
+}
+
+export async function fetchCategories(householdId) {
   const { data, error } = await supabase
     .from('categories')
-    .select('id, name, sort_order')
+    .select('id, name, sort_order, household_id, default_allowed_units')
+    .or(`household_id.is.null,household_id.eq.${householdId}`)
     .order('sort_order');
   if (error) throw error;
-  return data;
+
+  const overrides = await fetchCategoryOverridesMap(householdId);
+  return data
+    .map((c) => {
+      if (c.household_id) return { ...c, _own: true };
+      const ov = overrides.get(c.id);
+      if (!ov) return c;
+      if (ov.hidden) return null;
+      return { ...c, name: ov.override_name ?? c.name, _overridden: true };
+    })
+    .filter(Boolean);
 }
 
-export async function fetchItemsByCategory(categoryId) {
+export async function fetchItemsByCategory(categoryId, householdId) {
   const { data, error } = await supabase
     .from('items')
-    .select('id, name, default_unit, category_id')
+    .select('id, name, default_unit, category_id, household_id, allowed_units')
     .eq('category_id', categoryId)
+    .or(`household_id.is.null,household_id.eq.${householdId}`)
     .order('name');
   if (error) throw error;
-  return data;
+
+  const overrides = await fetchItemOverridesMap(householdId);
+  return data
+    .map((it) => (it.household_id ? { ...it, _own: true } : applyItemOverride(it, overrides)))
+    .filter(Boolean);
 }
 
-export async function searchItems(query) {
+export async function searchItems(query, householdId) {
   const { data, error } = await supabase
     .from('items')
-    .select('id, name, default_unit, category_id, categories(name)')
+    .select('id, name, default_unit, category_id, household_id, allowed_units, categories(name)')
     .ilike('name', `%${query}%`)
+    .or(`household_id.is.null,household_id.eq.${householdId}`)
     .order('name')
     .limit(30);
   if (error) throw error;
-  return data;
+
+  const overrides = await fetchItemOverridesMap(householdId);
+  return data
+    .map((it) => (it.household_id ? { ...it, _own: true } : applyItemOverride(it, overrides)))
+    .filter(Boolean);
 }
 
-export async function createCustomItem({ name, categoryId, defaultUnit, userId }) {
+// Custom items created on the fly (e.g. from the Add Items search box) are
+// now scoped to the household's own catalog, not the global one — they show
+// up in that household's Master List Builder and can be shared from there.
+export async function createCustomItem({ name, categoryId, defaultUnit, allowedUnits, userId, householdId }) {
   const { data, error } = await supabase
     .from('items')
-    .insert({ name, category_id: categoryId, default_unit: defaultUnit, created_by: userId })
+    .insert({
+      name,
+      category_id: categoryId,
+      default_unit: defaultUnit,
+      allowed_units: allowedUnits ?? null,
+      created_by: userId,
+      household_id: householdId,
+    })
+    .select()
+    .single();
+  if (error) throw error;
+  return { ...data, _own: true };
+}
+
+// ---------- Master List Builder (household catalog management) ----------
+
+export async function fetchCatalogForBuilder(householdId) {
+  const categories = await fetchCategories(householdId);
+  const { data: items, error } = await supabase
+    .from('items')
+    .select('id, name, default_unit, allowed_units, category_id, household_id')
+    .or(`household_id.is.null,household_id.eq.${householdId}`)
+    .order('name');
+  if (error) throw error;
+
+  const overrides = await fetchItemOverridesMap(householdId);
+  const mergedItems = items
+    .map((it) => (it.household_id ? { ...it, _own: true } : applyItemOverride(it, overrides)))
+    .filter(Boolean);
+
+  return categories.map((c) => ({
+    ...c,
+    items: mergedItems.filter((it) => it.category_id === c.id),
+  }));
+}
+
+export async function createHouseholdCategory({ name, householdId, sortOrder, defaultAllowedUnits }) {
+  const { data, error } = await supabase
+    .from('categories')
+    .insert({
+      name,
+      household_id: householdId,
+      sort_order: sortOrder ?? 500,
+      default_allowed_units: defaultAllowedUnits ?? null,
+    })
     .select()
     .single();
   if (error) throw error;
   return data;
+}
+
+export async function createHouseholdItem({ name, categoryId, defaultUnit, allowedUnits, householdId, userId }) {
+  return createCustomItem({ name, categoryId, defaultUnit, allowedUnits, userId, householdId });
+}
+
+// Editing: if the row is the household's own, patch it directly. If it's a
+// global row, record the change as an override instead of touching the
+// shared data.
+export async function updateCatalogItem({ householdId, item, patch }) {
+  if (item.household_id === householdId) {
+    const { error } = await supabase
+      .from('items')
+      .update({
+        name: patch.name ?? item.name,
+        category_id: patch.category_id ?? item.category_id,
+        default_unit: patch.default_unit ?? item.default_unit,
+        allowed_units: patch.allowed_units ?? item.allowed_units,
+      })
+      .eq('id', item.id);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await supabase.from('catalog_item_overrides').upsert(
+    {
+      household_id: householdId,
+      item_id: item.id,
+      override_name: patch.name ?? null,
+      override_category_id: patch.category_id ?? null,
+      override_unit: patch.default_unit ?? null,
+      override_allowed_units: patch.allowed_units ?? null,
+      hidden: false,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'household_id,item_id' }
+  );
+  if (error) throw error;
+}
+
+export async function deleteCatalogItem({ householdId, item }) {
+  if (item.household_id === householdId) {
+    const { error } = await supabase.from('items').delete().eq('id', item.id);
+    if (error) throw error;
+    return;
+  }
+  // Global item: "delete" means hide it from this household only.
+  const { error } = await supabase.from('catalog_item_overrides').upsert(
+    {
+      household_id: householdId,
+      item_id: item.id,
+      hidden: true,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'household_id,item_id' }
+  );
+  if (error) throw error;
+}
+
+export async function updateCatalogCategory({ householdId, category, patch }) {
+  if (category.household_id === householdId) {
+    const { error } = await supabase
+      .from('categories')
+      .update({
+        name: patch.name ?? category.name,
+        default_allowed_units: patch.default_allowed_units ?? category.default_allowed_units,
+      })
+      .eq('id', category.id);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await supabase.from('catalog_category_overrides').upsert(
+    {
+      household_id: householdId,
+      category_id: category.id,
+      override_name: patch.name ?? null,
+      hidden: false,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'household_id,category_id' }
+  );
+  if (error) throw error;
+}
+
+export async function deleteCatalogCategory({ householdId, category }) {
+  if (category.household_id === householdId) {
+    const { error } = await supabase.from('categories').delete().eq('id', category.id);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await supabase.from('catalog_category_overrides').upsert(
+    {
+      household_id: householdId,
+      category_id: category.id,
+      hidden: true,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'household_id,category_id' }
+  );
+  if (error) throw error;
+}
+
+// ---------- Catalog sharing / import ----------
+
+function randomShareCode() {
+  const bytes = new Uint8Array(5);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(36)).join('').slice(0, 7).toUpperCase();
+}
+
+export async function getOrCreateShareCode(householdId) {
+  const { data, error } = await supabase
+    .from('households')
+    .select('share_code')
+    .eq('id', householdId)
+    .single();
+  if (error) throw error;
+  if (data.share_code) return data.share_code;
+
+  const code = randomShareCode();
+  const { error: updateErr } = await supabase
+    .from('households')
+    .update({ share_code: code })
+    .eq('id', householdId);
+  if (updateErr) throw updateErr;
+  return code;
+}
+
+export async function regenerateShareCode(householdId) {
+  const code = randomShareCode();
+  const { error } = await supabase.from('households').update({ share_code: code }).eq('id', householdId);
+  if (error) throw error;
+  return code;
+}
+
+// Computes what importing a share code would change, without applying
+// anything yet — the caller shows this summary and asks the user to confirm.
+export async function previewImport(code, myHouseholdId) {
+  const normalized = code.trim().toUpperCase();
+
+  const [{ data: sourceName }, { data: sourceCategories }, { data: sourceItems }, { data: sourceOverrides }] =
+    await Promise.all([
+      supabase.rpc('household_name_for_share_code', { code: normalized }),
+      supabase.rpc('shared_categories_for_code', { code: normalized }),
+      supabase.rpc('shared_items_for_code', { code: normalized }),
+      supabase.rpc('shared_item_overrides_for_code', { code: normalized }),
+    ]).then((results) => results.map((r) => { if (r.error) throw r.error; return r; }));
+
+  if (!sourceName) {
+    throw new Error('No Grocio household found with that share code.');
+  }
+
+  const myCatalog = await fetchCatalogForBuilder(myHouseholdId);
+  const myCategoryNames = new Set(myCatalog.map((c) => c.name.toLowerCase()));
+  const myItemKeys = new Set(
+    myCatalog.flatMap((c) => c.items.map((it) => `${it.name.toLowerCase()}|${c.name.toLowerCase()}`))
+  );
+  const myItemsById = new Map(myCatalog.flatMap((c) => c.items.map((it) => [it.id, it])));
+  const myOverrideByItemId = new Map(
+    myCatalog.flatMap((c) => c.items.filter((it) => it._overridden).map((it) => [it.id, it]))
+  );
+
+  const newCategories = (sourceCategories || []).filter(
+    (c) => !myCategoryNames.has(c.name.toLowerCase())
+  );
+  const sourceCategoryById = new Map((sourceCategories || []).map((c) => [c.id, c]));
+
+  const newItems = (sourceItems || []).filter((it) => {
+    const catName = sourceCategoryById.get(it.category_id)?.name?.toLowerCase() ?? '';
+    return !myItemKeys.has(`${it.name.toLowerCase()}|${catName}`);
+  });
+
+  const overridesToApply = (sourceOverrides || []).filter((ov) => {
+    if (!myItemsById.has(ov.item_id)) return false; // they overrode an item I don't have — skip
+    const mine = myOverrideByItemId.get(ov.item_id);
+    if (!mine) return true;
+    return (
+      mine.name !== (ov.override_name ?? mine.name) ||
+      mine.default_unit !== (ov.override_unit ?? mine.default_unit)
+    );
+  });
+
+  return {
+    sourceName,
+    newCategories,
+    newItems,
+    overridesToApply,
+    isEmpty: newCategories.length === 0 && newItems.length === 0 && overridesToApply.length === 0,
+  };
+}
+
+export async function applyImport({ diff, myHouseholdId }) {
+  const categoryIdMap = new Map();
+
+  for (const cat of diff.newCategories) {
+    const created = await createHouseholdCategory({
+      name: cat.name,
+      householdId: myHouseholdId,
+      defaultAllowedUnits: cat.default_allowed_units,
+    });
+    categoryIdMap.set(cat.id, created.id);
+  }
+
+  for (const item of diff.newItems) {
+    const targetCategoryId = categoryIdMap.get(item.category_id) ?? item.category_id;
+    await createHouseholdItem({
+      name: item.name,
+      categoryId: targetCategoryId,
+      defaultUnit: item.default_unit,
+      allowedUnits: item.allowed_units,
+      householdId: myHouseholdId,
+    });
+  }
+
+  for (const ov of diff.overridesToApply) {
+    const { error } = await supabase.from('catalog_item_overrides').upsert(
+      {
+        household_id: myHouseholdId,
+        item_id: ov.item_id,
+        override_name: ov.override_name,
+        override_category_id: ov.override_category_id,
+        override_unit: ov.override_unit,
+        override_allowed_units: ov.override_allowed_units,
+        hidden: ov.hidden,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'household_id,item_id' }
+    );
+    if (error) throw error;
+  }
 }
 
 export async function fetchBrandsForItem(itemId) {
@@ -124,22 +463,26 @@ export async function addBrand({ itemId, name, userId, householdId }) {
 export async function fetchLists(householdId) {
   const { data, error } = await supabase
     .from('lists')
-    .select('id, name, list_type, status, created_at, cycle_label')
+    .select('id, name, status, created_at, description')
     .eq('household_id', householdId)
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data;
 }
 
-export async function createList({ name, listType, householdId, userId, cycleLabel }) {
+// Lists no longer ask the user for a type/frequency up front — every list is
+// stored internally as 'ad_hoc' (the schema still supports 'recurring' for a
+// future cycle-based view, just not surfaced in this UI). An optional free
+// text description replaces it.
+export async function createList({ name, householdId, userId, description }) {
   const { data, error } = await supabase
     .from('lists')
     .insert({
       name,
-      list_type: listType,
+      list_type: 'ad_hoc',
       household_id: householdId,
       created_by: userId,
-      cycle_label: cycleLabel ?? null,
+      description: description?.trim() || null,
     })
     .select()
     .single();
@@ -153,8 +496,8 @@ export async function fetchListItems(listId) {
     .select(
       `id, list_id, item_id, custom_name, category_id, brand_id, custom_brand_name,
        quantity, unit, note, status,
-       items(name, default_unit),
-       categories(name, sort_order),
+       items(name, default_unit, allowed_units),
+       categories(name, sort_order, default_allowed_units),
        brands(name)`
     )
     .eq('list_id', listId)

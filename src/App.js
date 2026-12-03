@@ -6,6 +6,7 @@ import { HomeScreen } from './screens/HomeScreen.js';
 import { NewListScreen } from './screens/NewListScreen.js';
 import { AddItemsScreen } from './screens/AddItemsScreen.js';
 import { ListDetailScreen } from './screens/ListDetailScreen.js';
+import { CatalogScreen } from './screens/CatalogScreen.js';
 
 // Tiny stack-based router: { name, params }[]
 export function App() {
@@ -76,6 +77,8 @@ export function App() {
     screen = html`<${AddItemsScreen} nav=${nav} householdId=${householdId} user=${user} list=${top.params.list} />`;
   } else if (top.name === 'listDetail') {
     screen = html`<${ListDetailScreen} nav=${nav} householdId=${householdId} user=${user} list=${top.params.list} />`;
+  } else if (top.name === 'catalog') {
+    screen = html`<${CatalogScreen} nav=${nav} householdId=${householdId} user=${user} />`;
   } else {
     screen = html`<div class="content"><p>Unknown screen</p></div>`;
   }

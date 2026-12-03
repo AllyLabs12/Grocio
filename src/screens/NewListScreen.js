@@ -4,7 +4,7 @@ import { createList } from '../lib/data.js';
 
 export function NewListScreen({ nav, householdId, user }) {
   const [name, setName] = useState('');
-  const [listType, setListType] = useState('ad_hoc');
+  const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
 
   const submit = async (e) => {
@@ -12,16 +12,11 @@ export function NewListScreen({ nav, householdId, user }) {
     if (!name.trim()) return;
     setBusy(true);
     try {
-      const cycleLabel =
-        listType === 'recurring'
-          ? new Date().toLocaleString('en-US', { month: 'long', year: 'numeric' })
-          : null;
       const list = await createList({
         name: name.trim(),
-        listType,
+        description,
         householdId,
         userId: user.id,
-        cycleLabel,
       });
       nav.replace('addItems', { list });
     } catch (err) {
@@ -48,14 +43,16 @@ export function NewListScreen({ nav, householdId, user }) {
             onInput=${(e) => setName(e.target.value)}
           />
           <div style=${{ height: '14px' }} />
-          <label class="hint">Type</label>
-          <select value=${listType} onChange=${(e) => setListType(e.target.value)}>
-            <option value="ad_hoc">Ad-hoc (one-off run)</option>
-            <option value="recurring">Recurring (this month, rolls over)</option>
-          </select>
+          <label class="hint">Description (optional)</label>
+          <input
+            type="text"
+            placeholder="e.g. for the family dinner on Friday"
+            value=${description}
+            onInput=${(e) => setDescription(e.target.value)}
+          />
           <div style=${{ height: '16px' }} />
           <button class="btn btn-primary" type="submit" disabled=${busy || !name.trim()}>
-            ${busy ? 'Creating…' : 'Continue → Add items'}
+            ${busy ? 'Saving…' : 'Save & continue → Add items'}
           </button>
         </form>
       </div>

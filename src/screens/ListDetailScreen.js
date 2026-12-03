@@ -1,16 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { html } from '../lib/html.js';
 import {
   fetchListItems,
   updateListItem,
   deleteListItem,
-  toggleBought,
   fetchBrandsForItem,
   addBrand,
   upsertItemPreference,
 } from '../lib/data.js';
-
-const UNITS = ['', 'g', 'kg', 'ml', 'l', 'pc', 'pack'];
+import { allowedUnitsFor } from '../lib/units.js';
 
 function groupByCategory(items) {
   const groups = new Map();
@@ -25,9 +23,11 @@ function groupByCategory(items) {
     .map(([name, v]) => ({ name, items: v.items }));
 }
 
-function buildExportText(listName, items) {
+function buildExportText(listName, description, items) {
   const groups = groupByCategory(items);
-  const lines = [`*${listName}*`, ''];
+  const lines = [`*${listName}*`];
+  if (description) lines.push(`_${description}_`);
+  lines.push('');
   for (const g of groups) {
     lines.push(`_${g.name}_`);
     for (const it of g.items) {
@@ -48,16 +48,25 @@ export function ListDetailScreen({ nav, householdId, list }) {
   const [items, setItems] = useState(null);
   const [brandCache, setBrandCache] = useState({});
   const [showExport, setShowExport] = useState(false);
+  const [toast, setToast] = useState('');
+  const toastTimer = useRef(null);
 
   const reload = () => fetchListItems(list.id).then(setItems).catch(console.error);
   useEffect(() => { reload(); }, [list.id]);
 
   const groups = useMemo(() => (items ? groupByCategory(items) : []), [items]);
 
+  const flashToast = (msg) => {
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 1400);
+  };
+
   const patchRow = async (row, patch) => {
     setItems((prev) => prev.map((r) => (r.id === row.id ? { ...r, ...patch } : r)));
     try {
       await updateListItem(row.id, patch);
+      flashToast('Saved');
       if (row.item_id && (patch.quantity !== undefined || patch.unit !== undefined || patch.brand_id !== undefined)) {
         await upsertItemPreference({
           householdId,
@@ -69,6 +78,7 @@ export function ListDetailScreen({ nav, householdId, list }) {
       }
     } catch (err) {
       console.error(err);
+      flashToast('Could not save — reverting');
       reload();
     }
   };
@@ -77,6 +87,7 @@ export function ListDetailScreen({ nav, householdId, list }) {
     setItems((prev) => prev.filter((r) => r.id !== row.id));
     try {
       await deleteListItem(row.id);
+      flashToast('Removed');
     } catch (err) {
       console.error(err);
       reload();
@@ -102,7 +113,7 @@ export function ListDetailScreen({ nav, householdId, list }) {
   };
 
   const shareOnWhatsApp = () => {
-    const text = buildExportText(list.name, items || []);
+    const text = buildExportText(list.name, list.description, items || []);
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(url, '_blank');
   };
@@ -114,6 +125,7 @@ export function ListDetailScreen({ nav, householdId, list }) {
         <h1>${list.name}</h1>
       </div>
       <div class="content">
+        ${list.description && html`<p class="hint" style=${{ marginTop: 0 }}>${list.description}</p>`}
         ${items === null && html`<p>Loading…</p>`}
         ${items && items.length === 0 &&
           html`<div class="empty-state">
@@ -130,6 +142,7 @@ export function ListDetailScreen({ nav, householdId, list }) {
               ${g.items.map((row) => {
                 const name = row.items?.name || row.custom_name;
                 const brands = row.item_id ? brandCache[row.item_id] : null;
+                const unitOptions = allowedUnitsFor(row.items, row.categories);
                 return html`
                   <div class=${`qty-row ${row.status === 'bought' ? 'bought' : ''}`} key=${row.id}>
                     <span
@@ -145,7 +158,8 @@ export function ListDetailScreen({ nav, householdId, list }) {
                       onInput=${(e) => patchRow(row, { quantity: e.target.value === '' ? null : Number(e.target.value) })}
                     />
                     <select value=${row.unit ?? ''} onChange=${(e) => patchRow(row, { unit: e.target.value || null })}>
-                      ${UNITS.map((u) => html`<option value=${u} key=${u || '-'}>${u || '—'}</option>`)}
+                      <option value="">—</option>
+                      ${unitOptions.map((u) => html`<option value=${u} key=${u}>${u}</option>`)}
                     </select>
                     ${row.item_id &&
                       html`<select
@@ -179,9 +193,10 @@ export function ListDetailScreen({ nav, householdId, list }) {
 
         ${showExport &&
           html`<div class="export-sheet" style=${{ marginTop: '12px' }}>
-            ${buildExportText(list.name, items || [])}
+            ${buildExportText(list.name, list.description, items || [])}
           </div>`}
       </div>
+      ${toast && html`<div class="toast">${toast}</div>`}
     </div>
   `;
 }
