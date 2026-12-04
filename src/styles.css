@@ -126,14 +126,34 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
 .qty-row.bought .item-name { text-decoration: line-through; color: var(--muted); }
 .qty-row-top .icon-btn { padding: 4px; font-size: 15px; color: var(--muted); }
 
-.qty-row-controls { display: flex; gap: 6px; align-items: center; margin-top: 6px; padding-left: 20px; }
+.qty-row-controls { display: flex; flex-wrap: wrap; gap: 6px; row-gap: 6px; align-items: center; margin-top: 6px; padding-left: 20px; }
 .control-sm {
   width: auto; padding: 6px 8px; font-size: 13px; border-radius: 8px;
   background: var(--input-bg); border: 1px solid var(--border); color: var(--text);
 }
-.qty-input.control-sm { width: 52px; flex: none; text-align: center; }
-.unit-select.control-sm { width: 64px; flex: none; }
-.brand-select-sm.control-sm { flex: 1; min-width: 0; }
+/* Quantity: a fixed, flex-proof width so it never gets squeezed by its
+   neighbors — and the native number-input spinner (which was eating most
+   of the box, leaving almost no room to actually read the digits) is
+   hidden so the full width goes to the value itself. */
+.qty-input.control-sm {
+  width: 60px; flex: 0 0 60px; text-align: center;
+  -moz-appearance: textfield;
+}
+.qty-input.control-sm::-webkit-outer-spin-button,
+.qty-input.control-sm::-webkit-inner-spin-button {
+  -webkit-appearance: none; margin: 0;
+}
+/* Unit: sized to its content, not a fixed box — "kg" and "pc" don't need
+   the same width, and it never grows to steal space from the brand field. */
+.unit-select.control-sm { width: auto; flex: 0 0 auto; min-width: 52px; max-width: 78px; }
+/* Brand: the one field that should flex, but capped so a short list
+   ("No brand") doesn't balloon to fill the whole remaining row width;
+   long names truncate instead of overlapping the ✕ button. */
+.brand-select-sm.control-sm {
+  flex: 1 1 90px; min-width: 70px; max-width: 170px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.qty-row-controls .icon-btn { flex: 0 0 auto; }
 
 /* List Detail: a 3-way View / Edit / Shopping mode switch. */
 .mode-switch { display: flex; gap: 6px; margin-bottom: 10px; }

@@ -24,6 +24,15 @@ export function CatalogScreen({ nav, householdId, user }) {
   const [addingCategory, setAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
 
+  // Bulk move: select items across one or more (expanded) categories, then
+  // move them all to a different existing category or a brand-new one.
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState(() => new Map()); // id -> item
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveTarget, setMoveTarget] = useState('');
+  const [moveNewName, setMoveNewName] = useState('');
+  const [moveBusy, setMoveBusy] = useState(false);
+
   const [shareCode, setShareCode] = useState('');
   const [importCode, setImportCode] = useState('');
   const [importDiff, setImportDiff] = useState(null);
@@ -84,6 +93,55 @@ export function CatalogScreen({ nav, householdId, user }) {
     setAddingCategory(false);
     flash('Category added');
     reload();
+  };
+
+  const toggleSelectMode = () => {
+    setSelectMode((prev) => !prev);
+    setSelected(new Map());
+    setMoveOpen(false);
+  };
+
+  const toggleSelected = (item) => {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      next.has(item.id) ? next.delete(item.id) : next.set(item.id, item);
+      return next;
+    });
+  };
+
+  const openMove = () => {
+    setMoveTarget('');
+    setMoveNewName('');
+    setMoveOpen(true);
+  };
+
+  const confirmMove = async () => {
+    if (moveTarget === '__new__' ? !moveNewName.trim() : !moveTarget) return;
+    setMoveBusy(true);
+    try {
+      let targetId = moveTarget;
+      let targetName;
+      if (moveTarget === '__new__') {
+        const created = await createHouseholdCategory({ name: moveNewName.trim(), householdId });
+        targetId = created.id;
+        targetName = created.name;
+      } else {
+        targetName = catalog.find((c) => c.id === moveTarget)?.name;
+      }
+      const items = Array.from(selected.values());
+      for (const item of items) {
+        await updateCatalogItem({ householdId, item, patch: { category_id: targetId } });
+      }
+      flash(`Moved ${items.length} item${items.length === 1 ? '' : 's'} to ${targetName}`);
+      setMoveOpen(false);
+      setSelectMode(false);
+      setSelected(new Map());
+      reload();
+    } catch (err) {
+      alert(err.message || 'Could not move items');
+    } finally {
+      setMoveBusy(false);
+    }
   };
 
   const startEdit = (item, categoryId) => setEditingItem({ item: { ...item }, categoryId });
@@ -208,7 +266,50 @@ export function CatalogScreen({ nav, householdId, user }) {
           `}
         </div>
 
-        <div class="hint" style=${{ fontWeight: 700, margin: '16px 0 4px' }}>Categories & items</div>
+        <div class="btn-row" style=${{ margin: '16px 0 4px', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div class="hint" style=${{ fontWeight: 700 }}>Categories & items</div>
+          <button class="btn btn-secondary" style=${{ padding: '6px 10px' }} onClick=${toggleSelectMode}>
+            ${selectMode ? 'Cancel' : 'Select items'}
+          </button>
+        </div>
+
+        ${selectMode && selected.size > 0 && html`
+          <div class="card" style=${{ background: 'var(--green)', color: '#fff', padding: '10px 14px' }}>
+            <div class="btn-row" style=${{ alignItems: 'center', justifyContent: 'space-between' }}>
+              <span>${selected.size} item${selected.size === 1 ? '' : 's'} selected</span>
+              <button class="btn btn-secondary" style=${{ padding: '6px 10px' }} onClick=${openMove}>Move to…</button>
+            </div>
+            ${moveOpen && html`
+              <div style=${{ marginTop: 10, background: 'var(--card)', color: 'var(--text)', borderRadius: 10, padding: 10 }}>
+                <select value=${moveTarget} onChange=${(e) => setMoveTarget(e.target.value)} style=${{ width: '100%' }}>
+                  <option value="">Choose a category…</option>
+                  ${catalog.map((c) => html`<option value=${c.id} key=${c.id}>${c.name}</option>`)}
+                  <option value="__new__">+ Create new category…</option>
+                </select>
+                ${moveTarget === '__new__' && html`
+                  <input
+                    type="text"
+                    autoFocus
+                    placeholder="New category name"
+                    value=${moveNewName}
+                    onInput=${(e) => setMoveNewName(e.target.value)}
+                    style=${{ marginTop: 8 }}
+                  />
+                `}
+                <div class="btn-row" style=${{ marginTop: 8 }}>
+                  <button class="btn btn-secondary" onClick=${() => setMoveOpen(false)}>Cancel</button>
+                  <button
+                    class="btn btn-primary"
+                    disabled=${moveBusy || (moveTarget === '__new__' ? !moveNewName.trim() : !moveTarget)}
+                    onClick=${confirmMove}
+                  >
+                    ${moveBusy ? 'Moving…' : 'Move'}
+                  </button>
+                </div>
+              </div>
+            `}
+          </div>
+        `}
 
         ${catalog.map((cat) => html`
           <div class="card" key=${cat.id}>
@@ -230,6 +331,7 @@ export function CatalogScreen({ nav, householdId, user }) {
                 ${cat.items.map((item) => {
                   const isEditing = editingItem?.item.id === item.id;
                   if (isEditing) {
+                    if (selectMode) return null;
                     const unitOptions = allowedUnitsFor(null, cat);
                     return html`
                       <div class="item-row" key=${item.id} style=${{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
@@ -254,12 +356,22 @@ export function CatalogScreen({ nav, householdId, user }) {
                   }
                   return html`
                     <div class="item-row" key=${item.id}>
-                      <label style=${{ flex: 1 }}>
+                      ${selectMode && html`
+                        <input
+                          type="checkbox"
+                          class="item-checkbox"
+                          checked=${selected.has(item.id)}
+                          onChange=${() => toggleSelected(item)}
+                        />
+                      `}
+                      <label style=${{ flex: 1 }} onClick=${() => selectMode && toggleSelected(item)}>
                         ${item.name} ${item._own && html`<span class="badge">yours</span>`} ${item._overridden && html`<span class="hint">· edited</span>`}
                         ${item.default_unit && html`<span class="hint"> · ${item.default_unit}</span>`}
                       </label>
-                      <button class="icon-btn" onClick=${() => startEdit(item, cat.id)}>✎</button>
-                      <button class="icon-btn" onClick=${() => removeItem(item)}>✕</button>
+                      ${!selectMode && html`
+                        <button class="icon-btn" onClick=${() => startEdit(item, cat.id)}>✎</button>
+                        <button class="icon-btn" onClick=${() => removeItem(item)}>✕</button>
+                      `}
                     </div>
                   `;
                 })}
