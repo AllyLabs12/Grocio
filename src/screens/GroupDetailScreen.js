@@ -128,6 +128,7 @@ export function GroupDetailScreen({ nav, user, group }) {
 
         <div class="card" style=${{ marginTop: 16 }}>
           <div class="hint" style=${{ fontWeight: 700, marginBottom: 6 }}>Invite to this group</div>
+          <p class="hint">Invite friends and family for an event or a party to collaborate on the list of items to be bought or organized.</p>
           <div class="btn-row">
             <input type="text" readOnly value=${inviteCode} onClick=${copyInvite} style=${{ flex: 2, textAlign: 'center', fontWeight: 700, letterSpacing: '2px' }} />
             <button class="btn btn-secondary" onClick=${copyInvite}>Copy</button>
