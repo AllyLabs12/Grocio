@@ -227,7 +227,7 @@ export function HouseholdScreen({ nav, householdId, user, onHouseholdChange, pre
               onInput=${(e) => setJoinCode(e.target.value)}
               style=${{ flex: 2 }}
             />
-            <button class="btn btn-primary" onClick=${doPreviewJoin} disabled=${busy || !joinCode.trim()}>
+            <button class="btn btn-primary" onClick=${() => doPreviewJoin()} disabled=${busy || !joinCode.trim()}>
               ${busy ? '…' : 'Preview'}
             </button>
           </div>

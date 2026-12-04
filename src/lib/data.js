@@ -467,19 +467,32 @@ export async function getOrCreateShareCode(householdId) {
   if (data.share_code) return data.share_code;
 
   const code = randomShareCode();
-  const { error: updateErr } = await supabase
+  // .select().single() here isn't just for the return value — it's what
+  // turns a silently-blocked update (RLS denies it, 0 rows affected, no
+  // error otherwise) into a thrown error instead of a code that looks
+  // like it saved but never did. See 20261205010000_groups_update_policy
+  // for the real-world case this caught (the equivalent group functions
+  // below had exactly this failure mode with no RLS policy to block it).
+  const { data: updated, error: updateErr } = await supabase
     .from('households')
     .update({ share_code: code })
-    .eq('id', householdId);
+    .eq('id', householdId)
+    .select('share_code')
+    .single();
   if (updateErr) throw updateErr;
-  return code;
+  return updated.share_code;
 }
 
 export async function regenerateShareCode(householdId) {
   const code = randomShareCode();
-  const { error } = await supabase.from('households').update({ share_code: code }).eq('id', householdId);
+  const { data, error } = await supabase
+    .from('households')
+    .update({ share_code: code })
+    .eq('id', householdId)
+    .select('share_code')
+    .single();
   if (error) throw error;
-  return code;
+  return data.share_code;
 }
 
 // Computes what importing a share code would change, without applying
@@ -977,19 +990,28 @@ export async function getOrCreateHouseholdInviteCode(householdId) {
   if (data.invite_code) return data.invite_code;
 
   const code = randomShareCode();
-  const { error: updateErr } = await supabase
+  // See getOrCreateShareCode above for why this reads back via
+  // .select().single() instead of trusting the local `code` variable.
+  const { data: updated, error: updateErr } = await supabase
     .from('households')
     .update({ invite_code: code })
-    .eq('id', householdId);
+    .eq('id', householdId)
+    .select('invite_code')
+    .single();
   if (updateErr) throw updateErr;
-  return code;
+  return updated.invite_code;
 }
 
 export async function regenerateHouseholdInviteCode(householdId) {
   const code = randomShareCode();
-  const { error } = await supabase.from('households').update({ invite_code: code }).eq('id', householdId);
+  const { data, error } = await supabase
+    .from('households')
+    .update({ invite_code: code })
+    .eq('id', householdId)
+    .select('invite_code')
+    .single();
   if (error) throw error;
-  return code;
+  return data.invite_code;
 }
 
 export async function previewHouseholdInvite(code) {
@@ -1172,16 +1194,32 @@ export async function getOrCreateGroupInviteCode(groupId) {
   if (data.invite_code) return data.invite_code;
 
   const code = randomShareCode();
-  const { error: updateErr } = await supabase.from('groups').update({ invite_code: code }).eq('id', groupId);
+  // See getOrCreateShareCode's comment (above, households section) for why
+  // this reads the update back via .select().single() instead of trusting
+  // the local `code` variable — this exact call used to fail silently
+  // (groups had no RLS UPDATE policy at all: 20261205010000 added one)
+  // and every group in production ended up with invite_code stuck at
+  // null, which is why joining/previewing a group invite always failed.
+  const { data: updated, error: updateErr } = await supabase
+    .from('groups')
+    .update({ invite_code: code })
+    .eq('id', groupId)
+    .select('invite_code')
+    .single();
   if (updateErr) throw updateErr;
-  return code;
+  return updated.invite_code;
 }
 
 export async function regenerateGroupInviteCode(groupId) {
   const code = randomShareCode();
-  const { error } = await supabase.from('groups').update({ invite_code: code }).eq('id', groupId);
+  const { data, error } = await supabase
+    .from('groups')
+    .update({ invite_code: code })
+    .eq('id', groupId)
+    .select('invite_code')
+    .single();
   if (error) throw error;
-  return code;
+  return data.invite_code;
 }
 
 export async function previewGroupInvite(code) {
