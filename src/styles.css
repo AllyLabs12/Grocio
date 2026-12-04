@@ -3,6 +3,10 @@
      variable names since that's what every component references. */
   --green: #325C82;
   --green-dark: #24435F;
+  /* Low-opacity tint of the accent, for "filled but quiet" surfaces
+     (secondary buttons, the segmented mode-switch's active pill-adjacent
+     states) instead of either a solid fill or a hard outline. */
+  --green-tint: rgba(50, 92, 130, 0.08);
   --bg: #faf9f5;
   --card: #ffffff;
   --input-bg: #ffffff;
@@ -12,7 +16,30 @@
   --danger: #c0392b;
   --badge-bg: #EAF1F7;
   --badge-text: #24435F;
-  --shadow: rgba(0, 0, 0, 0.2);
+
+  /* Elevation scale — layered, low-opacity shadows (a tight "contact"
+     shadow plus a soft diffuse one) instead of one flat value reused
+     everywhere. This is most of what reads as "native app" vs. "web
+     page": depth comes from these, not from borders. --shadow is kept
+     as an alias to --shadow-md so anything still referencing the old
+     single-value token doesn't break. */
+  --shadow-xs: 0 1px 2px rgba(20, 20, 30, 0.05);
+  --shadow-sm: 0 1px 2px rgba(20, 20, 30, 0.04), 0 2px 6px rgba(20, 20, 30, 0.05);
+  --shadow-md: 0 2px 6px rgba(20, 20, 30, 0.05), 0 8px 20px rgba(20, 20, 30, 0.08);
+  --shadow-lg: 0 6px 16px rgba(20, 20, 30, 0.08), 0 16px 36px rgba(20, 20, 30, 0.12);
+  --shadow: var(--shadow-md);
+
+  /* Radius scale — every component maps to one of these four instead of
+     picking its own number (previously: 8/10/12/14/28, unrelated). */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+
+  /* Shared easing for the motion added throughout this file — a gentle
+     deceleration curve rather than linear or default ease. */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
@@ -20,6 +47,7 @@
 [data-theme="dark"] {
   --green: #7CA9D1;
   --green-dark: #A9C8E3;
+  --green-tint: rgba(124, 169, 209, 0.14);
   --bg: #0a0e1a;
   --card: #121828;
   --input-bg: #161d30;
@@ -29,21 +57,38 @@
   --danger: #e0695a;
   --badge-bg: #16263A;
   --badge-text: #A9C8E3;
-  --shadow: rgba(0, 0, 0, 0.5);
+
+  /* Dark surfaces need darker, slightly more opaque shadows to read at
+     all against a near-black background. */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.25);
+  --shadow-md: 0 2px 6px rgba(0, 0, 0, 0.3), 0 8px 20px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 6px 16px rgba(0, 0, 0, 0.35), 0 16px 36px rgba(0, 0, 0, 0.45);
+  --shadow: var(--shadow-md);
 }
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent; transition: background-color .15s ease, color .15s ease; }
+body {
+  background: var(--bg); color: var(--text); -webkit-tap-highlight-color: transparent;
+  transition: background-color .15s ease, color .15s ease;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+
+/* A visible focus ring for keyboard/switch-control users — removed only
+   where a component already shows its own focus treatment (inputs get
+   one below). Doesn't fire on a plain mouse/touch tap in any modern
+   browser, so it adds accessibility without adding visual noise. */
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
 .app-shell { max-width: 480px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
 
 .topbar {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: 8px;
-  padding: 14px 16px; background: var(--card); border-bottom: 1px solid var(--border);
+  padding: calc(14px + env(safe-area-inset-top)) 16px 14px; background: var(--card); border-bottom: 1px solid var(--border);
 }
-.topbar h1 { font-size: 18px; margin: 0; flex: 1; }
+.topbar h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.2px; margin: 0; flex: 1; }
 .topbar .brand { font-weight: 700; color: var(--green); }
 /* Home screen brand block — "Grocio by Shoppe5.com" on one line, tagline
    underneath — a small text echo of the sign-in hero's own lockup, not an
@@ -61,41 +106,61 @@ h1.brand-wordmark { font-size: 52px; line-height: 1; font-weight: 800; letter-sp
 .back-btn, .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
   border: none; background: transparent; font-size: 20px; cursor: pointer; padding: 6px; color: var(--text);
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
+  transition: background-color .15s var(--ease), transform .1s var(--ease);
 }
 .icon-btn:hover, .back-btn:hover { background: var(--border); }
+.icon-btn:active, .back-btn:active { transform: scale(0.88); background: var(--border); }
 
 .burger-menu { position: relative; }
 .burger-dropdown {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 20;
-  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-  box-shadow: 0 10px 24px var(--shadow); min-width: 200px; padding: 6px; overflow: hidden;
+  background: var(--card); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg); min-width: 200px; padding: 6px; overflow: hidden;
+  animation: menu-in .14s var(--ease);
+}
+@keyframes menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .burger-item {
   display: flex; align-items: center; gap: 10px; width: 100%;
   background: none; border: none; text-align: left; cursor: pointer;
-  padding: 10px 12px; border-radius: 8px; font-size: 14.5px; color: var(--text);
+  padding: 10px 12px; border-radius: var(--radius-sm); font-size: 14.5px; color: var(--text);
+  transition: background-color .12s var(--ease);
 }
 .burger-item:hover { background: var(--border); }
+.burger-item:active { background: var(--border); }
 .burger-item.danger { color: var(--danger); }
 .burger-item-icon { width: 20px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 
-.content { flex: 1; padding: 12px 16px 90px; overflow-y: auto; }
+.content { flex: 1; padding: 12px 16px calc(90px + env(safe-area-inset-bottom)); overflow-y: auto; }
 
 .fab {
-  position: fixed; bottom: 24px; left: 50%; transform: translateX(calc(-50% + 180px));
-  background: var(--green); color: #fff; border: none; border-radius: 28px;
-  padding: 14px 22px; font-size: 15px; font-weight: 600; box-shadow: 0 6px 16px var(--shadow);
+  /* Positioned with translateX via a custom property, and scaled via
+     another, so the pressed-state scale below doesn't have to fight
+     the base-position transform (they compose in one transform). */
+  --fab-tx: calc(-50% + 180px);
+  --fab-scale: 1;
+  position: fixed; bottom: calc(24px + env(safe-area-inset-bottom)); left: 50%;
+  transform: translateX(var(--fab-tx)) scale(var(--fab-scale));
+  background: var(--green); color: #fff; border: none; border-radius: var(--radius-pill);
+  padding: 14px 22px; font-size: 15px; font-weight: 600; box-shadow: var(--shadow-lg);
   cursor: pointer;
+  transition: transform .12s var(--ease), box-shadow .15s var(--ease);
 }
-@media (max-width: 480px) { .fab { transform: translateX(-50%); right: 16px; left: auto; } }
+.fab:active { --fab-scale: 0.95; box-shadow: var(--shadow-md); }
+@media (max-width: 480px) { .fab { --fab-tx: -50%; right: 16px; left: auto; } }
 
 .card {
-  background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+  background: var(--card); border-radius: var(--radius-lg);
   padding: 14px; margin-bottom: 10px;
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow .15s var(--ease), transform .12s var(--ease);
 }
 .list-card { display: flex; justify-content: space-between; align-items: center; cursor: pointer; gap: 10px; }
-.list-card .name { font-weight: 600; font-size: 16px; }
+.list-card:active { transform: scale(0.985); box-shadow: var(--shadow-xs); }
+.list-card .name { font-weight: 600; font-size: 16px; letter-spacing: -0.1px; }
 .list-card .meta { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .list-card-actions { display: flex; gap: 0px; align-items: center; flex-shrink: 0; }
 .list-card-actions .icon-btn { font-size: 16px; padding: 5px; }
@@ -104,8 +169,13 @@ h1.brand-wordmark { font-size: 52px; line-height: 1; font-weight: 800; letter-sp
 .badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--badge-bg); color: var(--badge-text); font-weight: 600; }
 
 input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="tel"], select {
-  width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border);
+  width: 100%; padding: 12px 14px; border-radius: var(--radius-md); border: 1px solid var(--border);
   font-size: 15px; background: var(--input-bg); color: var(--text);
+  transition: border-color .12s var(--ease), box-shadow .12s var(--ease);
+}
+input[type="text"]:focus, input[type="number"]:focus, input[type="email"]:focus,
+input[type="password"]:focus, input[type="tel"]:focus, select:focus {
+  outline: none; border-color: var(--green); box-shadow: 0 0 0 3px var(--green-tint);
 }
 
 .search-bar { position: sticky; top: 0; background: var(--bg); padding: 8px 0 10px; z-index: 5; }
@@ -113,23 +183,31 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
 .category-row {
   display: flex; justify-content: space-between; align-items: center;
   padding: 14px 4px; border-bottom: 1px solid var(--border); cursor: pointer;
+  transition: background-color .12s var(--ease);
 }
+.category-row:last-child { border-bottom: none; }
+.category-row:active { background: var(--border); }
 .category-row .count { color: var(--muted); font-size: 13px; }
 
 .item-row { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--border); }
+.item-row:last-child { border-bottom: none; }
 .item-row label { flex: 1; font-size: 15px; }
 .item-row input[type="checkbox"] { width: 22px; height: 22px; accent-color: var(--green); }
 
 .selected-bar {
   position: sticky; bottom: 0; background: var(--green); color: #fff;
   display: flex; justify-content: space-between; align-items: center;
-  padding: 14px 16px; border-radius: 14px; margin-top: 12px; font-weight: 600; cursor: pointer;
+  padding: 14px 16px; border-radius: var(--radius-lg); margin-top: 12px; font-weight: 600; cursor: pointer;
+  box-shadow: var(--shadow-md);
+  transition: transform .12s var(--ease), box-shadow .15s var(--ease);
 }
+.selected-bar:active { transform: scale(0.99); box-shadow: var(--shadow-sm); }
 
 /* Per-item card: name/status on their own line, then a row of small,
    compact controls (qty/unit/brand) below it, then an optional note —
    much less visually heavy than full-size inputs side by side. */
 .qty-row { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.qty-row:last-child { border-bottom: none; }
 .qty-row-top { display: flex; align-items: center; gap: 10px; }
 .qty-row .item-name { flex: 1; font-weight: 500; font-size: 15px; min-width: 0; overflow-wrap: anywhere; }
 .qty-row .item-checkbox { width: 20px; height: 20px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
@@ -138,24 +216,35 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
 
 .qty-row-controls { display: flex; gap: 6px; align-items: center; margin-top: 6px; padding-left: 20px; }
 .control-sm {
-  width: auto; padding: 6px 8px; font-size: 13px; border-radius: 8px;
+  width: auto; padding: 6px 8px; font-size: 13px; border-radius: var(--radius-sm);
   background: var(--input-bg); border: 1px solid var(--border); color: var(--text);
+  transition: border-color .12s var(--ease), box-shadow .12s var(--ease);
 }
+.control-sm:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px var(--green-tint); }
 .qty-input.control-sm { width: 52px; flex: none; text-align: center; }
 .unit-select.control-sm { width: 64px; flex: none; }
 .brand-select-sm.control-sm { flex: 1; min-width: 0; }
 
-/* List Detail: a 3-way View / Edit / Shopping mode switch. */
-.mode-switch { display: flex; gap: 6px; margin-bottom: 10px; }
-.mode-switch button {
-  flex: 1; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border);
-  background: var(--input-bg); color: var(--text); font-size: 13.5px; font-weight: 600; cursor: pointer;
+/* List Detail: a 3-way View / Edit / Shopping mode switch, styled as a
+   proper segmented control — an inset pill-shaped track with the active
+   segment as a solid fill, rather than three bordered buttons sitting
+   side by side. */
+.mode-switch {
+  display: flex; gap: 2px; margin-bottom: 10px;
+  background: var(--input-bg); border: 1px solid var(--border);
+  border-radius: var(--radius-md); padding: 3px;
 }
-.mode-switch button.active { background: var(--green); border-color: var(--green); color: #fff; }
+.mode-switch button {
+  flex: 1; padding: 8px 10px; border-radius: calc(var(--radius-md) - 3px); border: none;
+  background: transparent; color: var(--text); font-size: 13.5px; font-weight: 600; cursor: pointer;
+  transition: background-color .15s var(--ease), color .15s var(--ease), box-shadow .15s var(--ease);
+}
+.mode-switch button.active { background: var(--green); color: #fff; box-shadow: var(--shadow-xs); }
 
 /* View mode: a plain, read-only row — name + details on one line, and a
    thin, muted comment line underneath only when a note actually exists. */
 .view-row { padding: 9px 2px; border-bottom: 1px solid var(--border); }
+.view-row:last-child { border-bottom: none; }
 .view-row-top { display: flex; align-items: center; gap: 8px; }
 .view-row .item-name { font-weight: 500; font-size: 15px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .view-row.bought .item-name { text-decoration: line-through; color: var(--muted); }
@@ -173,18 +262,21 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
   border: none; background: none; padding: 0; margin: 0; width: 20px; height: 20px;
   border-radius: 50%; color: var(--muted); font-size: 16px; line-height: 20px;
   cursor: pointer; flex-shrink: 0;
+  transition: color .12s var(--ease);
 }
 .info-icon-btn:hover, .info-icon-btn:focus { color: var(--green); }
 .info-popover {
   position: absolute; top: 24px; right: 0; z-index: 20; width: 220px;
-  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-  padding: 10px 12px; box-shadow: 0 6px 18px var(--shadow); text-align: left;
+  background: var(--card); border-radius: var(--radius-md);
+  padding: 10px 12px; box-shadow: var(--shadow-lg); text-align: left;
+  animation: menu-in .14s var(--ease);
 }
 .info-popover p { margin: 0 0 4px; font-size: 12.5px; color: var(--text); line-height: 1.4; }
 .info-popover p:last-child { margin-bottom: 0; }
 
 /* Edit mode: a bulleted list — no checkboxes, every field is an input. */
 .edit-row { display: flex; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); align-items: flex-start; }
+.edit-row:last-child { border-bottom: none; }
 .edit-row-bullet { color: var(--muted); font-size: 18px; line-height: 1; padding-top: 6px; flex-shrink: 0; }
 .edit-row-body { flex: 1; min-width: 0; }
 .edit-row-name { font-weight: 500; font-size: 15px; margin-bottom: 4px; }
@@ -197,22 +289,28 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  border: none; border-radius: 12px; padding: 13px 18px; font-size: 15px; font-weight: 600;
+  border: none; border-radius: var(--radius-md); padding: 13px 18px; font-size: 15px; font-weight: 600;
   cursor: pointer; width: 100%;
+  transition: transform .1s var(--ease), box-shadow .15s var(--ease), opacity .15s var(--ease);
 }
-.btn-primary { background: var(--green); color: #fff; }
-.btn-secondary { background: var(--input-bg); color: var(--green-dark); border: 1px solid var(--green); }
-.btn-whatsapp { background: #25D366; color: #fff; }
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: var(--green); color: #fff; box-shadow: var(--shadow-sm); }
+/* Tinted rather than outlined — a filled, low-opacity wash of the accent
+   color instead of a hard border competing for attention with whatever
+   primary (solid-fill) button is on the same screen. This is the native
+   "secondary action" look rather than a web-form outline button. */
+.btn-secondary { background: var(--green-tint); color: var(--green-dark); border: none; }
+.btn-whatsapp { background: #25D366; color: #fff; box-shadow: var(--shadow-sm); }
 .btn-row { display: flex; gap: 10px; margin-top: 16px; }
 .btn-row .btn { width: auto; flex: 1; }
 
 .empty-state { text-align: center; color: var(--muted); padding: 60px 20px; }
 .empty-state .big { font-size: 40px; margin-bottom: 12px; }
-.empty-state-title { font-size: 18px; font-weight: 600; color: var(--text); margin: 0 0 10px; }
+.empty-state-title { font-size: 18px; font-weight: 600; letter-spacing: -0.2px; color: var(--text); margin: 0 0 10px; }
 .empty-state p { max-width: 360px; margin-left: auto; margin-right: auto; }
 .empty-state a { color: var(--green); cursor: pointer; text-decoration: underline; }
 
-.export-sheet { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+.export-sheet { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; }
 
 /* The sign-in screen always uses the light/off-white theme, regardless of
    the app's dark-mode setting — these scoped custom properties override
@@ -220,6 +318,7 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
 .auth-wrap {
   --green: #325C82;
   --green-dark: #24435F;
+  --green-tint: rgba(50, 92, 130, 0.08);
   --bg: #faf9f5;
   --card: #ffffff;
   --input-bg: #ffffff;
@@ -227,7 +326,11 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
   --muted: #6b7280;
   --border: #e5e7eb;
   --danger: #c0392b;
-  --shadow: rgba(0, 0, 0, 0.2);
+  --shadow-xs: 0 1px 2px rgba(20, 20, 30, 0.05);
+  --shadow-sm: 0 1px 2px rgba(20, 20, 30, 0.04), 0 2px 6px rgba(20, 20, 30, 0.05);
+  --shadow-md: 0 2px 6px rgba(20, 20, 30, 0.05), 0 8px 20px rgba(20, 20, 30, 0.08);
+  --shadow-lg: 0 6px 16px rgba(20, 20, 30, 0.08), 0 16px 36px rgba(20, 20, 30, 0.12);
+  --shadow: var(--shadow-md);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -237,7 +340,7 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
   height: 100dvh;
   overflow: hidden;
   box-sizing: border-box;
-  padding: 16px;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
   gap: 0;
   background: var(--bg);
   color: var(--text);
@@ -257,7 +360,7 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
 /* No border/background-of-its-own here on purpose — same reasoning as the
    hero image: it should read as part of the page, not a separate white
    card with a visible edge. */
-.auth-wrap .card { flex: 0 0 auto; width: 100%; max-width: 360px; background: transparent; border: none; padding: 0; }
+.auth-wrap .card { flex: 0 0 auto; width: 100%; max-width: 360px; background: transparent; box-shadow: none; padding: 0; }
 .hint { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; }
 /* A rich "placeholder" that native <input placeholder> can't do — mixed
    font sizes inside the hint text itself (the sample value at normal
@@ -278,6 +381,12 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
 .checkbox-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; color: var(--text); cursor: pointer; }
 .checkbox-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); flex-shrink: 0; }
 .toast {
-  position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%);
-  background: #1a1a1a; color: #fff; padding: 10px 18px; border-radius: 20px; font-size: 14px; z-index: 50;
+  position: fixed; bottom: calc(100px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  background: #1a1a1a; color: #fff; padding: 10px 18px; border-radius: var(--radius-pill); font-size: 14px; z-index: 50;
+  box-shadow: var(--shadow-lg);
+  animation: toast-in .18s var(--ease);
+}
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
 }
