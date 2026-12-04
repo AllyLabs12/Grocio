@@ -43,6 +43,8 @@ body { background: var(--bg); color: var(--text); -webkit-tap-highlight-color: t
 }
 .topbar h1 { font-size: 18px; margin: 0; flex: 1; }
 .topbar .brand { font-weight: 700; color: var(--green); }
+.brand-logo { height: 26px; width: auto; display: block; }
+[data-theme="dark"] .brand-logo { filter: brightness(1.8) saturate(1.1); }
 .back-btn, .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
   border: none; background: transparent; font-size: 20px; cursor: pointer; padding: 6px; color: var(--text);
