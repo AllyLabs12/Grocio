@@ -140,13 +140,32 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
 /* View mode: a plain, read-only row — name + details on one line, and a
    thin, muted comment line underneath only when a note actually exists. */
 .view-row { padding: 9px 2px; border-bottom: 1px solid var(--border); }
-.view-row-top { display: flex; align-items: baseline; gap: 8px; }
+.view-row-top { display: flex; align-items: center; gap: 8px; }
 .view-row .item-name { font-weight: 500; font-size: 15px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .view-row.bought .item-name { text-decoration: line-through; color: var(--muted); }
 .view-row-details { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .view-row-checkbox { width: 20px; height: 20px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
 .view-row-note { font-size: 12px; color: var(--muted); font-style: italic; opacity: 0.8; margin-top: 2px; padding-left: 2px; }
 .view-row-bought-at { font-size: 11px; color: var(--muted); opacity: 0.75; margin-top: 2px; padding-left: 2px; }
+
+/* The ⓘ purchase-history popover — View and Shopping modes only. The
+   button is a plain inline circle-i; tapping it opens a small balloon
+   anchored just under it, and ListDetailScreen closes it on the next tap
+   anywhere else on the page (see the document click listener there). */
+.info-icon-wrap { position: relative; flex-shrink: 0; }
+.info-icon-btn {
+  border: none; background: none; padding: 0; margin: 0; width: 20px; height: 20px;
+  border-radius: 50%; color: var(--muted); font-size: 16px; line-height: 20px;
+  cursor: pointer; flex-shrink: 0;
+}
+.info-icon-btn:hover, .info-icon-btn:focus { color: var(--green); }
+.info-popover {
+  position: absolute; top: 24px; right: 0; z-index: 20; width: 220px;
+  background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px 12px; box-shadow: 0 6px 18px var(--shadow); text-align: left;
+}
+.info-popover p { margin: 0 0 4px; font-size: 12.5px; color: var(--text); line-height: 1.4; }
+.info-popover p:last-child { margin-bottom: 0; }
 
 /* Edit mode: a bulleted list — no checkboxes, every field is an input. */
 .edit-row { display: flex; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); align-items: flex-start; }

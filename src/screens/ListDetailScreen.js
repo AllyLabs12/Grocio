@@ -8,6 +8,7 @@ import {
   addBrand,
   upsertItemPreference,
   toggleBought,
+  fetchItemHistory,
 } from '../lib/data.js';
 import { allowedUnitsFor } from '../lib/units.js';
 
@@ -43,7 +44,7 @@ function buildExportText(listName, description, items) {
     for (const it of g.items) {
       const name = it.items?.name || it.custom_name;
       const brand = it.brands?.name || it.custom_brand_name;
-      const qty = [it.quantity, it.unit].filter(Boolean).join(' ');
+      const qty = it.quantity ? [it.quantity, it.unit].filter(Boolean).join(' ') : '';
       let line = `• ${name}`;
       if (brand) line += ` (${brand})`;
       if (qty) line += ` — ${qty}`;
@@ -61,17 +62,56 @@ function formatBoughtAt(iso) {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+function formatHistoryDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+// Builds the lines shown inside the ⓘ info popover — only ever the pieces
+// that are actually known, never a placeholder for what isn't (an empty
+// qty/brand/price is just left out, same reasoning as renderDetails).
+function historyLines(h) {
+  if (!h) return ['Loading…'];
+  if (h.timesBought === 0) return ['No purchase history yet.'];
+  const lines = [];
+  const lastBits = [];
+  if (h.lastQuantity) lastBits.push([h.lastQuantity, h.lastUnit].filter(Boolean).join(' '));
+  if (h.lastBrand) lastBits.push(h.lastBrand);
+  lines.push(`Last bought ${formatHistoryDate(h.lastBoughtAt)}${lastBits.length ? ' — ' + lastBits.join(', ') : ''}`);
+  if (h.lastPrice) {
+    const unit = h.lastPrice.unit ? `/${h.lastPrice.unit}` : '';
+    const store = h.lastPrice.store ? ` at ${h.lastPrice.store}` : '';
+    lines.push(`Last price: ${h.lastPrice.unit_price}${unit}${store}`);
+  }
+  if (h.timesBought > 1) {
+    lines.push(
+      h.avgDaysBetween
+        ? `Bought ${h.timesBought} times — about every ${h.avgDaysBetween} day${h.avgDaysBetween === 1 ? '' : 's'}`
+        : `Bought ${h.timesBought} times`
+    );
+  } else {
+    lines.push('Bought once');
+  }
+  return lines;
+}
+
 export function ListDetailScreen({ nav, list }) {
   // Household-scoped list: householdId is set and item preferences ("last
   // used" qty/unit/brand) are tracked per household. Group-scoped list:
   // household_id is null, so preference tracking is simply skipped — there's
   // no single household to attribute "usual" quantities to.
   const householdId = list.household_id ?? null;
+  const groupId = list.group_id ?? null;
   const [items, setItems] = useState(null);
   const [brandCache, setBrandCache] = useState({});
   const [showExport, setShowExport] = useState(false);
   const [toast, setToast] = useState('');
   const [openNotes, setOpenNotes] = useState(() => new Set());
+  // Which row's ⓘ history popover is open (one at a time), and the fetched
+  // history per row id, loaded lazily the first time its popover opens.
+  const [openInfoRowId, setOpenInfoRowId] = useState(null);
+  const [historyCache, setHistoryCache] = useState({});
   // Three mutually exclusive modes:
   //  - 'view': read-only simple list (the default) — all details shown as
   //    plain text, no checkboxes, no inputs.
@@ -88,6 +128,37 @@ export function ListDetailScreen({ nav, list }) {
   useEffect(() => { reload(); }, [list.id]);
 
   const groups = useMemo(() => (items ? groupByCategory(items) : []), [items]);
+
+  // "Tap anywhere it goes" — any click/tap outside an open popover (and
+  // outside the ⓘ button that opened it) closes it. Only attached while a
+  // popover is actually open, so it's not doing extra work the rest of the
+  // time.
+  useEffect(() => {
+    if (!openInfoRowId) return;
+    const onDocClick = (e) => {
+      if (e.target.closest('.info-popover') || e.target.closest('.info-icon-btn')) return;
+      setOpenInfoRowId(null);
+    };
+    document.addEventListener('click', onDocClick, true);
+    return () => document.removeEventListener('click', onDocClick, true);
+  }, [openInfoRowId]);
+
+  const toggleInfo = (row) => {
+    setOpenInfoRowId((cur) => (cur === row.id ? null : row.id));
+    if (historyCache[row.id]) return;
+    const key = row.id;
+    fetchItemHistory({
+      itemId: row.item_id || null,
+      customName: row.item_id ? null : row.custom_name,
+      householdId,
+      groupId,
+    })
+      .then((h) => setHistoryCache((prev) => ({ ...prev, [key]: h || { timesBought: 0 } })))
+      .catch((err) => {
+        console.error(err);
+        setHistoryCache((prev) => ({ ...prev, [key]: { timesBought: 0 } }));
+      });
+  };
 
   const flashToast = (msg) => {
     setToast(msg);
@@ -196,7 +267,10 @@ export function ListDetailScreen({ nav, list }) {
 
   const renderDetails = (row) => {
     const brand = row.brands?.name || row.custom_brand_name;
-    const qty = [row.quantity, row.unit].filter(Boolean).join(' ');
+    // A unit alone (quantity not set) is worse than useless — "kg" with no
+    // number tells you nothing — so the whole qty piece is dropped unless
+    // there's an actual quantity to go with it.
+    const qty = row.quantity ? [row.quantity, row.unit].filter(Boolean).join(' ') : '';
     return [qty, brand].filter(Boolean).join(' · ');
   };
 
@@ -204,6 +278,7 @@ export function ListDetailScreen({ nav, list }) {
     const name = row.items?.name || row.custom_name;
     const note = row.note && row.note.trim();
     const details = renderDetails(row);
+    const infoOpen = openInfoRowId === row.id;
     return html`
       <div class=${`view-row ${row.status === 'bought' ? 'bought' : ''}`} key=${row.id}>
         <div class="view-row-top">
@@ -216,6 +291,18 @@ export function ListDetailScreen({ nav, list }) {
             />`}
           <span class="item-name">${name}</span>
           ${details && html`<span class="view-row-details">${details}</span>`}
+          <span class="info-icon-wrap">
+            <button
+              type="button"
+              class="info-icon-btn"
+              aria-label="Purchase history"
+              onClick=${() => toggleInfo(row)}
+            >ⓘ</button>
+            ${infoOpen &&
+              html`<div class="info-popover">
+                ${historyLines(historyCache[row.id]).map((line, i) => html`<p key=${i}>${line}</p>`)}
+              </div>`}
+          </span>
         </div>
         ${note && html`<div class="view-row-note">${note}</div>`}
         ${mode === 'shopping' && row.status === 'bought' && row.bought_at &&
