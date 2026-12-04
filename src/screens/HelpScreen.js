@@ -73,14 +73,6 @@ const HELP_SECTIONS = [
     ],
   },
   {
-    icon: '🛡️',
-    title: 'Admin Portal (staff only)',
-    body: [
-      'Visible only to admins and moderators. Approve or reject pending join requests for any household or group, browse and search all users, and read everyone’s feedback with who sent it and when.',
-      'Admins only: grant/revoke moderator or admin, disable or delete an account, or create a new account directly.',
-    ],
-  },
-  {
     icon: '🌓',
     title: 'Other things worth knowing',
     body: [
