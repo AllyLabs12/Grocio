@@ -54,6 +54,7 @@ export function AuthScreen() {
       <div class="hero">
         <img src="/assets/grocio-hero.jpg" alt="Grocio — Your Groceries & Shopping companion, by Shoppe5.com" />
       </div>
+      <div class="auth-body">
       ${sent
         ? html`<div class="card">
             <p>Check <strong>${email}</strong> — we sent a 6-digit code (and a sign-in link, if you'd rather tap that instead).</p>
@@ -98,6 +99,7 @@ export function AuthScreen() {
             </button>
             ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
           </form>`}
+      </div>
     </div>
   `;
 }
