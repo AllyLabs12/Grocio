@@ -158,14 +158,44 @@ h1.brand-wordmark { font-size: 52px; line-height: 1; font-weight: 800; letter-sp
   box-shadow: var(--shadow-sm);
   transition: box-shadow .15s var(--ease), transform .12s var(--ease);
 }
-.list-card { display: flex; justify-content: space-between; align-items: center; cursor: pointer; gap: 10px; }
+/* List tile: a swipeable row. `.list-card` itself is just the rounded,
+   clipping outer shell (padding: 0 — the real padding lives on
+   `.list-card-content`, the part that slides); `overflow: hidden` is
+   what clips the red delete layer to the tile's own rounded corners
+   instead of drawing square behind a round tile. touch-action: pan-y
+   lets an ordinary vertical scroll pass straight to the browser; the
+   horizontal swipe and the long-press-drag-reorder are both handled in
+   JS (see ListCard.js) precisely because neither is something
+   touch-action alone can express. */
+.list-card { position: relative; overflow: hidden; cursor: pointer; padding: 0; touch-action: pan-y; }
 .list-card:active { transform: scale(0.985); box-shadow: var(--shadow-xs); }
+.list-card-delete-action {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 76px;
+  background: var(--danger); color: #fff;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  cursor: pointer;
+}
+.list-card-delete-icon { font-size: 18px; }
+.list-card-delete-label { font-size: 11px; font-weight: 600; }
+.list-card-content {
+  position: relative; z-index: 1; background: var(--card);
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 14px;
+}
 .list-card .name { font-weight: 600; font-size: 16px; letter-spacing: -0.1px; }
 .list-card .meta { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .list-card-actions { display: flex; gap: 0px; align-items: center; flex-shrink: 0; }
 .list-card-actions .icon-btn { font-size: 16px; padding: 5px; }
 .list-card-actions .icon-btn.danger { color: var(--danger); }
 .list-card-actions .icon-btn:disabled { opacity: 0.45; cursor: default; }
+
+/* Press-and-hold reorder (home screen's own active lists only — see
+   HomeScreen.js): the dragged tile floats as a fixed-position "ghost"
+   copy of itself (lifted shadow + a touch of scale), while its
+   in-flow slot in the list shows a plain placeholder the same height,
+   so the rest of the list makes room exactly where it would land. */
+.list-card-placeholder { border-radius: var(--radius-lg); background: var(--border); opacity: 0.4; margin-bottom: 10px; }
+.list-card-ghost-tile { box-shadow: var(--shadow-lg); transform: scale(1.03); cursor: grabbing; }
 .badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--badge-bg); color: var(--badge-text); font-weight: 600; }
 
 input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="tel"], select {

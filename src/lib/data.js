@@ -605,13 +605,23 @@ export async function addBrand({ itemId, name, userId, householdId }) {
 // everyday list screens (home, group detail) only ever show 'active' lists;
 // an archived one only shows up on the Archived Lists screen (reached from
 // the burger menu) until it's restored or permanently deleted.
+//
+// `sort_order` (migration 20261205000000) is a manual order the user sets
+// by press-and-hold dragging a list tile on the home screen — see
+// reorderLists() below. It's scoped per owner (household/group/individual)
+// and status, backfilled to match each list's original created_at-desc
+// position, so ordering by it is a no-op until someone actually reorders.
+// `created_at` is kept as a secondary sort only to break ties deterministically
+// (reorderLists always assigns unique 0..n-1 values per scope, so in practice
+// ties shouldn't occur).
 
 export async function fetchLists(householdId) {
   const { data, error } = await supabase
     .from('lists')
-    .select('id, name, status, created_at, description, household_id, group_id')
+    .select('id, name, status, created_at, description, household_id, group_id, sort_order')
     .eq('household_id', householdId)
     .eq('status', 'active')
+    .order('sort_order', { ascending: true })
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data;
@@ -620,9 +630,10 @@ export async function fetchLists(householdId) {
 export async function fetchListsForGroup(groupId) {
   const { data, error } = await supabase
     .from('lists')
-    .select('id, name, status, created_at, description, household_id, group_id')
+    .select('id, name, status, created_at, description, household_id, group_id, sort_order')
     .eq('group_id', groupId)
     .eq('status', 'active')
+    .order('sort_order', { ascending: true })
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data;
@@ -631,12 +642,28 @@ export async function fetchListsForGroup(groupId) {
 export async function fetchArchivedLists(householdId) {
   const { data, error } = await supabase
     .from('lists')
-    .select('id, name, status, created_at, description, household_id, group_id')
+    .select('id, name, status, created_at, description, household_id, group_id, sort_order')
     .eq('household_id', householdId)
     .eq('status', 'archived')
+    .order('sort_order', { ascending: true })
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data;
+}
+
+// Persists a new manual order for a set of lists after a press-and-hold
+// drag reorder on the home screen — sort_order is just each list's
+// 0-based position in the array the caller passes (the array already
+// reflects the final drag result), so this always rewrites every row's
+// order within that one scope rather than trying to compute a relative
+// insert — simpler, and self-correcting if an earlier reorder ever left
+// gaps or duplicate values.
+export async function reorderLists(orderedIds) {
+  const results = await Promise.all(
+    orderedIds.map((id, index) => supabase.from('lists').update({ sort_order: index }).eq('id', id))
+  );
+  const failed = results.find((r) => r.error);
+  if (failed) throw failed.error;
 }
 
 // Renames a list, or changes its description — the only two fields a

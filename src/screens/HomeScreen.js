@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { html } from '../lib/html.js';
-import { fetchLists, signOut } from '../lib/data.js';
+import { fetchLists, reorderLists, signOut } from '../lib/data.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
 import { BurgerMenu } from '../components/BurgerMenu.js';
 import { ListCard } from '../components/ListCard.js';
@@ -10,6 +10,87 @@ export function HomeScreen({ nav, householdId, user, role }) {
 
   const reload = () => fetchLists(householdId).then(setLists).catch(console.error);
   useEffect(() => { reload(); }, [householdId]);
+
+  // Press-and-hold drag reorder. The dragged tile is rendered twice: a
+  // plain-height placeholder in its normal spot in the `lists.map` below
+  // (so the rest of the list makes room), and a real `ListCard` floating
+  // at fixed viewport coordinates driven by `dragPointerY` (see the
+  // `.list-card-ghost-tile` render further down). `rowRefs`/`dragIdRef`/
+  // `dragMetaRef` are plain refs rather than state because they're read
+  // and written on every pointermove — putting them in state would mean
+  // a stale closure or an extra render per pixel of drag movement.
+  const rowRefs = useRef(new Map());
+  const dragIdRef = useRef(null);
+  const dragMetaRef = useRef(null); // { grabOffsetY, height, width, left }
+  const [draggingId, setDraggingId] = useState(null);
+  const [dragPointerY, setDragPointerY] = useState(null);
+
+  const startReorder = (list, pointerEvent) => {
+    const el = rowRefs.current.get(list.id);
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    dragIdRef.current = list.id;
+    dragMetaRef.current = {
+      grabOffsetY: pointerEvent.clientY - rect.top,
+      height: rect.height,
+      width: rect.width,
+      left: rect.left,
+    };
+    setDraggingId(list.id);
+    setDragPointerY(pointerEvent.clientY);
+  };
+
+  const moveReorder = (clientY) => {
+    if (!dragIdRef.current) return;
+    setDragPointerY(clientY);
+    const meta = dragMetaRef.current;
+    const floatingCenter = (clientY - meta.grabOffsetY) + meta.height / 2;
+    setLists((prev) => {
+      const ids = prev.map((l) => l.id);
+      const idx = ids.indexOf(dragIdRef.current);
+      if (idx === -1) return prev;
+      if (idx > 0) {
+        const aboveEl = rowRefs.current.get(ids[idx - 1]);
+        if (aboveEl) {
+          const r = aboveEl.getBoundingClientRect();
+          if (floatingCenter < r.top + r.height / 2) {
+            const next = prev.slice();
+            const [item] = next.splice(idx, 1);
+            next.splice(idx - 1, 0, item);
+            return next;
+          }
+        }
+      }
+      if (idx < prev.length - 1) {
+        const belowEl = rowRefs.current.get(ids[idx + 1]);
+        if (belowEl) {
+          const r = belowEl.getBoundingClientRect();
+          if (floatingCenter > r.top + r.height / 2) {
+            const next = prev.slice();
+            const [item] = next.splice(idx, 1);
+            next.splice(idx + 1, 0, item);
+            return next;
+          }
+        }
+      }
+      return prev;
+    });
+  };
+
+  const endReorder = async () => {
+    const id = dragIdRef.current;
+    dragIdRef.current = null;
+    dragMetaRef.current = null;
+    setDraggingId(null);
+    setDragPointerY(null);
+    if (!id) return;
+    try {
+      await reorderLists(lists.map((l) => l.id));
+    } catch (err) {
+      console.error(err);
+      reload(); // resync with the server's order if the persist failed
+    }
+  };
 
   const menuItems = [
     { label: 'Profile', icon: '👤', onSelect: () => nav.push('profile') },
@@ -53,10 +134,34 @@ export function HomeScreen({ nav, householdId, user, role }) {
             <p>No lists yet — let's fix that. Tap <strong>+ New list</strong> below to create your first shared shopping list, then add items from the catalog or type in your own.</p>
             <p>New to Grocio? Check <a onClick=${() => nav.push('help')}>Help</a> in the menu for a quick walkthrough of everything it can do.</p>
           </div>`}
-        ${lists && lists.map(
-          (l) => html`<${ListCard} key=${l.id} list=${l} nav=${nav} onChanged=${reload} userId=${user.id} />`
-        )}
+        ${lists && lists.map((l) => (
+          draggingId === l.id
+            ? html`<div class="list-card-placeholder" key=${l.id} style=${{ height: (dragMetaRef.current?.height || 0) + 'px' }}></div>`
+            : html`<${ListCard}
+                key=${l.id} list=${l} nav=${nav} onChanged=${reload} userId=${user.id}
+                reorderable=${true}
+                registerRef=${(el) => rowRefs.current.set(l.id, el)}
+                onReorderStart=${(list, e) => startReorder(list, e)}
+                onReorderMove=${(clientY) => moveReorder(clientY)}
+                onReorderEnd=${() => endReorder()}
+              />`
+        ))}
       </div>
+      ${draggingId && dragMetaRef.current && html`
+        <div
+          class="list-card-ghost"
+          style=${{
+            position: 'fixed',
+            left: dragMetaRef.current.left + 'px',
+            top: (dragPointerY - dragMetaRef.current.grabOffsetY) + 'px',
+            width: dragMetaRef.current.width + 'px',
+            zIndex: 100,
+            pointerEvents: 'none',
+          }}
+        >
+          <${ListCard} list=${lists.find((l) => l.id === draggingId)} nav=${nav} userId=${user.id} ghost=${true} />
+        </div>
+      `}
       <button class="fab" onClick=${() => nav.push('newList')}>+ New list</button>
     </div>
   `;
