@@ -26,9 +26,8 @@ export function HomeScreen({ nav, householdId, role }) {
     <div class="app-shell">
       <div class="topbar">
         <div class="brand-block" style=${{ flex: 1 }}>
-          <h1 class="brand-wordmark">Grocio</h1>
+          <h1 class="brand-wordmark">Grocio <span class="brand-byline">by Shoppe5.com</span></h1>
           <div class="brand-tagline">Your Groceries & Shopping companion.</div>
-          <div class="brand-byline">by Shoppe5.com</div>
         </div>
         <${ThemeToggle} />
         <${BurgerMenu} items=${menuItems} />
