@@ -285,7 +285,7 @@ export function AuthScreen() {
   return html`
     <div class="auth-wrap">
       <div class="hero">
-        <img src="/assets/grocio-hero.jpg" alt="Grocio — Your Groceries & Shopping companion, by Shoppe5.com" />
+        <img src="/assets/grocio-hero.png" alt="Grocio — Your Groceries & Shopping companion, by Shoppe5.com" />
       </div>
       <div class="auth-body">${body}</div>
     </div>
