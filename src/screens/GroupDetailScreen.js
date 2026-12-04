@@ -28,6 +28,7 @@ export function GroupDetailScreen({ nav, user, group }) {
   useEffect(() => { getOrCreateGroupInviteCode(group.id).then(setInviteCode).catch(console.error); }, [group.id]);
 
   const isCreator = group.created_by === user.id;
+  const me = members?.find((m) => m.user_id === user.id);
 
   const doApprove = async (reqId) => {
     try {
@@ -69,7 +70,23 @@ export function GroupDetailScreen({ nav, user, group }) {
 
   const shareInviteOnWhatsApp = () => {
     const url = `${window.location.origin}/?grpCode=${encodeURIComponent(inviteCode)}`;
-    const text = `Join "${group.name}" on Grocio so we can share a list!\n${url}\n\n(Or open Grocio and enter code ${inviteCode} under Groups.)`;
+    const inviterName = me?.profiles?.display_name || null;
+    const intro = inviterName
+      ? `${inviterName} is inviting you to join *${group.name}* on Grocio`
+      : `You're invited to join *${group.name}* on Grocio`;
+    const approver = inviterName || 'the group organizer';
+    const text = [
+      `${intro} — Your Groceries & Shopping Companion 🛒`,
+      `It's a shared list for this event/group, separate from anyone's household.`,
+      '',
+      url,
+      '',
+      `1. Open the link above.`,
+      `2. Sign in — or tap *Sign up* if you're new to Grocio, it's free.`,
+      `3. Your request to join will be sent to ${approver} to approve.`,
+      '',
+      `(Or open Grocio and enter code ${inviteCode} under Groups.)`,
+    ].join('\n');
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
   };
 

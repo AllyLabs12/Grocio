@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { html } from '../lib/html.js';
 import {
+  fetchHouseholdName,
   fetchHouseholdMembers,
   getOrCreateHouseholdInviteCode,
   regenerateHouseholdInviteCode,
@@ -17,6 +18,7 @@ import {
 
 export function HouseholdScreen({ nav, householdId, user, onHouseholdChange, prefillCode }) {
   const [members, setMembers] = useState(null);
+  const [householdName, setHouseholdName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [joinPreview, setJoinPreview] = useState(null); // household name, awaiting confirm
@@ -31,6 +33,7 @@ export function HouseholdScreen({ nav, householdId, user, onHouseholdChange, pre
   const reload = () => fetchHouseholdMembers(householdId).then(setMembers).catch(console.error);
   useEffect(() => { reload(); }, [householdId]);
   useEffect(() => { getOrCreateHouseholdInviteCode(householdId).then(setInviteCode).catch(console.error); }, [householdId]);
+  useEffect(() => { fetchHouseholdName(householdId).then(setHouseholdName).catch(console.error); }, [householdId]);
   const reloadMyRequests = () => fetchMyHouseholdRequests(user.id).then(setMyRequests).catch(console.error);
   useEffect(() => { reloadMyRequests(); }, [user.id]);
   const reloadPending = () => fetchPendingRequestsForHousehold(householdId).then(setPendingToApprove).catch(console.error);
@@ -116,7 +119,23 @@ export function HouseholdScreen({ nav, householdId, user, onHouseholdChange, pre
 
   const shareInviteOnWhatsApp = () => {
     const url = `${window.location.origin}/?hhCode=${encodeURIComponent(inviteCode)}`;
-    const text = `Join my household on Grocio so we share the same grocery lists!\n${url}\n\n(Or open Grocio and enter code ${inviteCode} under Household.)`;
+    const inviterName = me?.profiles?.display_name || null;
+    const intro = inviterName
+      ? `${inviterName} is inviting you to join the *${householdName || 'household'}* household on Grocio`
+      : `You're invited to join the *${householdName || 'household'}* household on Grocio`;
+    const approver = inviterName || 'the household owner';
+    const text = [
+      `${intro} — Your Groceries & Shopping Companion 🛒`,
+      `You'll see and add to the same grocery lists together.`,
+      '',
+      url,
+      '',
+      `1. Open the link above.`,
+      `2. Sign in — or tap *Sign up* if you're new to Grocio, it's free.`,
+      `3. Your request to join will be sent to ${approver} to approve.`,
+      '',
+      `(Or open Grocio and enter code ${inviteCode} under Household.)`,
+    ].join('\n');
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
   };
 

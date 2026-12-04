@@ -833,6 +833,15 @@ export async function upsertItemPreference({ householdId, itemId, lastUnit, last
 // approval only creates the household_members row, it doesn't change
 // anyone's default household out from under them.
 
+// Just the household's own name — used to personalize the WhatsApp invite
+// message ("<name> invited you to join \"<household>\" on Grocio") rather
+// than the generic "my household" wording it used to say.
+export async function fetchHouseholdName(householdId) {
+  const { data, error } = await supabase.from('households').select('name').eq('id', householdId).single();
+  if (error) throw error;
+  return data.name;
+}
+
 export async function fetchHouseholdMembers(householdId) {
   const { data, error } = await supabase
     .from('household_members')
