@@ -649,10 +649,12 @@ export async function fetchListItems(listId) {
     .from('list_items')
     .select(
       `id, list_id, item_id, custom_name, category_id, brand_id, custom_brand_name,
-       quantity, unit, note, status, bought_at,
+       quantity, unit, note, status, bought_at, added_by, assigned_to,
        items(name, default_unit, allowed_units),
        categories(name, sort_order, default_allowed_units),
-       brands(name)`
+       brands(name),
+       added_by_profile:profiles!list_items_added_by_fkey(display_name),
+       assigned_to_profile:profiles!list_items_assigned_to_fkey(display_name)`
     )
     .eq('list_id', listId)
     .order('created_at');
@@ -660,7 +662,12 @@ export async function fetchListItems(listId) {
   return data;
 }
 
-export async function addItemsToList(listId, items) {
+// addedBy is stamped on every row from the signed-in user — who added an
+// item is never something the person picks, it's just recorded. assignedTo
+// is optional and only meaningful for group-scoped lists (event/potluck
+// "who's bringing what" — see product-plan.md §4 Phase 2); it's null for
+// an ordinary household add.
+export async function addItemsToList(listId, items, { addedBy, assignedTo } = {}) {
   // items: [{ item_id, custom_name, category_id, unit }]
   const rows = items.map((it) => ({
     list_id: listId,
@@ -668,6 +675,8 @@ export async function addItemsToList(listId, items) {
     custom_name: it.custom_name ?? null,
     category_id: it.category_id ?? null,
     unit: it.unit ?? null,
+    added_by: addedBy ?? null,
+    assigned_to: it.assigned_to ?? assignedTo ?? null,
   }));
   const { data, error } = await supabase.from('list_items').insert(rows).select();
   if (error) throw error;
@@ -994,11 +1003,18 @@ export async function removeHouseholdMember(householdId, userId) {
 export async function fetchMyGroups(userId) {
   const { data, error } = await supabase
     .from('group_members')
-    .select('role, joined_at, groups(id, name, created_by, created_at)')
+    .select('role, joined_at, groups(id, name, created_by, created_at, group_members(count))')
     .eq('user_id', userId)
     .order('joined_at');
   if (error) throw error;
-  return data.filter((r) => r.groups).map((r) => ({ ...r.groups, _role: r.role }));
+  return data
+    .filter((r) => r.groups)
+    .map((r) => ({
+      ...r.groups,
+      _role: r.role,
+      _memberCount: r.groups.group_members?.[0]?.count ?? null,
+      group_members: undefined,
+    }));
 }
 
 export async function createGroup({ name, userId }) {

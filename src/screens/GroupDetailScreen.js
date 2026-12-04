@@ -114,7 +114,7 @@ export function GroupDetailScreen({ nav, user, group }) {
         `)}
         <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => nav.push('newList', { groupId: group.id })}>+ New list for this group</button>
 
-        <div class="hint" style=${{ fontWeight: 700, margin: '20px 0 4px' }}>Members</div>
+        <div class="hint" style=${{ fontWeight: 700, margin: '20px 0 4px' }}>Members${members ? ` (${members.length})` : ''}</div>
         ${!members && html`<p>Loading…</p>`}
         ${members && members.map((m) => html`
           <div class="item-row" key=${m.user_id}>

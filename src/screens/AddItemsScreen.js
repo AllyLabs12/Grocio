@@ -6,6 +6,7 @@ import {
   searchItems,
   createCustomItem,
   addItemsToList,
+  fetchGroupMembers,
 } from '../lib/data.js';
 import { allowedUnitsFor } from '../lib/units.js';
 
@@ -15,7 +16,14 @@ export function AddItemsScreen({ nav, user, list }) {
   // resolves to null and the catalog functions fall back to the global
   // (shared) catalog only.
   const householdId = list.household_id ?? null;
+  const groupId = list.group_id ?? null;
   const [categories, setCategories] = useState([]);
+  // Group lists only: who these items are being added for (sign-up-sheet
+  // style "who's bringing what" — see product-plan.md §4 Phase 2).
+  // Defaults to unassigned; the person adding can leave it that way or
+  // hand the item to a specific member right here.
+  const [groupMembers, setGroupMembers] = useState([]);
+  const [assignedTo, setAssignedTo] = useState('');
   const [activeCategory, setActiveCategory] = useState(null); // category object or null
   const [categoryItems, setCategoryItems] = useState([]);
   const [query, setQuery] = useState('');
@@ -30,6 +38,10 @@ export function AddItemsScreen({ nav, user, list }) {
   useEffect(() => {
     fetchCategories(householdId).then(setCategories).catch(console.error);
   }, [householdId]);
+
+  useEffect(() => {
+    if (groupId) fetchGroupMembers(groupId).then(setGroupMembers).catch(console.error);
+  }, [groupId]);
 
   useEffect(() => {
     if (activeCategory) {
@@ -110,7 +122,10 @@ export function AddItemsScreen({ nav, user, list }) {
     if (selected.size === 0) return;
     setSaving(true);
     try {
-      await addItemsToList(list.id, Array.from(selected.values()));
+      await addItemsToList(list.id, Array.from(selected.values()), {
+        addedBy: user.id,
+        assignedTo: assignedTo || null,
+      });
       nav.replace('listDetail', { list });
     } catch (err) {
       alert(err.message || 'Could not add items');
@@ -213,6 +228,14 @@ export function AddItemsScreen({ nav, user, list }) {
           />
         </div>
         ${body}
+        ${selectedCount > 0 && groupId &&
+          html`<div class="card" style=${{ marginTop: 10 }} onClick=${(e) => e.stopPropagation()}>
+            <label class="hint">Assign to</label>
+            <select value=${assignedTo} onChange=${(e) => setAssignedTo(e.target.value)}>
+              <option value="">Unassigned</option>
+              ${groupMembers.map((m) => html`<option value=${m.user_id} key=${m.user_id}>${m.profiles?.display_name || 'Member'}${m.user_id === user.id ? ' (you)' : ''}</option>`)}
+            </select>
+          </div>`}
         ${selectedCount > 0 &&
           html`<div class="selected-bar" onClick=${confirmAdd}>
             <span>${selectedCount} item${selectedCount > 1 ? 's' : ''} selected</span>

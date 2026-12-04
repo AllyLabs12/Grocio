@@ -9,6 +9,7 @@ import {
   upsertItemPreference,
   toggleBought,
   fetchItemHistory,
+  fetchGroupMembers,
 } from '../lib/data.js';
 import { allowedUnitsFor } from '../lib/units.js';
 
@@ -26,6 +27,32 @@ function groupByCategory(items) {
       name,
       // Checked-off items sink to the bottom of their category instead of
       // staying put — a stable sort keeps everything else in place.
+      items: [...v.items].sort((a, b) => (a.status === 'bought' ? 1 : 0) - (b.status === 'bought' ? 1 : 0)),
+    }));
+}
+
+// Group-scoped lists only (event/potluck "who's bringing what" — see
+// product-plan.md §4 Phase 2): an alternative to the default category
+// grouping that buckets items by who they're assigned to instead, so
+// everyone can see their own share of the list at a glance. "Unassigned"
+// always sinks to the bottom rather than sorting alphabetically with
+// everyone's name, since it's the leftover bucket, not a person.
+function groupByAssignee(items) {
+  const groups = new Map();
+  for (const it of items) {
+    const name = it.assigned_to_profile?.display_name || null;
+    const key = it.assigned_to || '__unassigned__';
+    if (!groups.has(key)) groups.set(key, { name, items: [] });
+    groups.get(key).items.push(it);
+  }
+  return Array.from(groups.entries())
+    .sort((a, b) => {
+      if (a[0] === '__unassigned__') return 1;
+      if (b[0] === '__unassigned__') return -1;
+      return (a[1].name || '').localeCompare(b[1].name || '');
+    })
+    .map(([key, v]) => ({
+      name: key === '__unassigned__' ? 'Unassigned' : v.name || 'Member',
       items: [...v.items].sort((a, b) => (a.status === 'bought' ? 1 : 0) - (b.status === 'bought' ? 1 : 0)),
     }));
 }
@@ -71,10 +98,13 @@ function formatHistoryDate(iso) {
 // Builds the lines shown inside the ⓘ info popover — only ever the pieces
 // that are actually known, never a placeholder for what isn't (an empty
 // qty/brand/price is just left out, same reasoning as renderDetails).
-function historyLines(h) {
-  if (!h) return ['Loading…'];
-  if (h.timesBought === 0) return ['No purchase history yet.'];
-  const lines = [];
+function historyLines(h, row) {
+  const whoLines = [];
+  if (row?.added_by_profile?.display_name) whoLines.push(`Added by ${row.added_by_profile.display_name}`);
+  if (row?.assigned_to_profile?.display_name) whoLines.push(`Assigned to ${row.assigned_to_profile.display_name}`);
+  if (!h) return [...whoLines, 'Loading…'];
+  if (h.timesBought === 0) return [...whoLines, 'No purchase history yet.'];
+  const lines = [...whoLines];
   const lastBits = [];
   if (h.lastQuantity) lastBits.push([h.lastQuantity, h.lastUnit].filter(Boolean).join(' '));
   if (h.lastBrand) lastBits.push(h.lastBrand);
@@ -123,11 +153,24 @@ export function ListDetailScreen({ nav, list }) {
   //    (bought_at), for a future usage report. Nothing is editable here.
   const [mode, setMode] = useState('view');
   const toastTimer = useRef(null);
+  // Group-scoped lists only: the default view stays the plain
+  // category-grouped list (who-contributed/who's-assigned lives in the ⓘ
+  // popover instead) — this lets anyone switch to seeing the list bucketed
+  // by who each item is assigned to, for an at-a-glance "who's bringing
+  // what" view.
+  const [groupByMode, setGroupByMode] = useState('category');
+  const [groupMembers, setGroupMembers] = useState([]);
 
   const reload = () => fetchListItems(list.id).then(setItems).catch(console.error);
   useEffect(() => { reload(); }, [list.id]);
+  useEffect(() => {
+    if (groupId) fetchGroupMembers(groupId).then(setGroupMembers).catch(console.error);
+  }, [groupId]);
 
-  const groups = useMemo(() => (items ? groupByCategory(items) : []), [items]);
+  const groups = useMemo(
+    () => (items ? (groupId && groupByMode === 'assignee' ? groupByAssignee(items) : groupByCategory(items)) : []),
+    [items, groupId, groupByMode]
+  );
 
   // "Tap anywhere it goes" — any click/tap outside an open popover (and
   // outside the ⓘ button that opened it) closes it. Only attached while a
@@ -300,7 +343,7 @@ export function ListDetailScreen({ nav, list }) {
             >ⓘ</button>
             ${infoOpen &&
               html`<div class="info-popover">
-                ${historyLines(historyCache[row.id]).map((line, i) => html`<p key=${i}>${line}</p>`)}
+                ${historyLines(historyCache[row.id], row).map((line, i) => html`<p key=${i}>${line}</p>`)}
               </div>`}
           </span>
         </div>
@@ -366,6 +409,17 @@ export function ListDetailScreen({ nav, list }) {
                 />`
               : html`<button class="note-toggle" onClick=${() => openNoteEditor(row.id)}>+ note</button>`}
           </div>
+          ${groupId &&
+            html`<div class="qty-row-controls" style=${{ paddingLeft: 0 }}>
+              <select
+                class="unit-select control-sm"
+                value=${row.assigned_to ?? ''}
+                onChange=${(e) => patchRow(row, { assigned_to: e.target.value || null })}
+              >
+                <option value="">Unassigned</option>
+                ${groupMembers.map((m) => html`<option value=${m.user_id} key=${m.user_id}>${m.profiles?.display_name || 'Member'}</option>`)}
+              </select>
+            </div>`}
         </div>
       </div>
     `;
@@ -388,6 +442,16 @@ export function ListDetailScreen({ nav, list }) {
             🛒 Shopping
           </button>
         </div>
+
+        ${groupId &&
+          html`<div class="mode-switch">
+            <button class=${groupByMode === 'category' ? 'active' : ''} onClick=${() => setGroupByMode('category')}>
+              Group by category
+            </button>
+            <button class=${groupByMode === 'assignee' ? 'active' : ''} onClick=${() => setGroupByMode('assignee')}>
+              Group by assigned to
+            </button>
+          </div>`}
 
         ${items === null && html`<p>Loading…</p>`}
         ${items && items.length === 0 &&

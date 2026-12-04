@@ -83,7 +83,10 @@ export function GroupsScreen({ nav, user, prefillCode }) {
           <div class="card list-card" key=${g.id} onClick=${() => nav.push('groupDetail', { group: g })}>
             <div>
               <div class="name">${g.name}</div>
-              <div class="meta">${g._role === 'contributor' ? 'Contributor' : 'Viewer'}</div>
+              <div class="meta">
+                ${g._role === 'contributor' ? 'Contributor' : 'Viewer'}
+                ${g._memberCount != null && html` · ${g._memberCount} member${g._memberCount === 1 ? '' : 's'}`}
+              </div>
             </div>
           </div>
         `)}
