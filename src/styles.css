@@ -56,8 +56,8 @@ body { background: var(--bg); color: var(--text); -webkit-tap-highlight-color: t
    topbar's generic 18px — every previous size bump to this rule was
    actually being ignored, which is why the title looked stuck. */
 h1.brand-wordmark { font-size: 52px; font-weight: 800; letter-spacing: 0.2px; color: var(--green); margin: 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
-.brand-tagline { font-size: 11px; color: var(--muted); margin-top: 3px; }
-.brand-byline { font-size: 23px; font-weight: 300; color: var(--muted); opacity: 0.8; }
+.brand-tagline { font-size: 14px; color: var(--muted); margin-top: 3px; }
+.brand-byline { font-size: 11px; font-weight: 300; color: var(--muted); opacity: 0.8; }
 .back-btn, .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
   border: none; background: transparent; font-size: 20px; cursor: pointer; padding: 6px; color: var(--text);
