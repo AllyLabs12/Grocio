@@ -53,3 +53,15 @@ export function IconMoon({ size = 20 }) {
     </svg>
   `;
 }
+
+// Warning triangle with an exclamation mark — used only for "something
+// needs your attention" (see PendingApprovalsBadge.js), never decorative.
+export function IconAlertTriangle({ size = 20 }) {
+  return html`
+    <svg viewBox="0 0 24 24" width=${size} height=${size} fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5 22 20.5H2Z" />
+      <path d="M12 10v4.5" />
+      <circle cx="12" cy="17.3" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  `;
+}

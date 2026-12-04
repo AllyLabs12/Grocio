@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { html } from '../lib/html.js';
+import { PendingApprovalsBadge } from '../components/PendingApprovalsBadge.js';
 import {
   fetchHouseholdName,
   fetchHouseholdMembers,
@@ -189,6 +190,7 @@ export function HouseholdScreen({ nav, householdId, user, onHouseholdChange, pre
       <div class="topbar">
         <button class="back-btn" onClick=${() => nav.pop()}>←</button>
         <h1>Household</h1>
+        <${PendingApprovalsBadge} user=${user} nav=${nav} />
       </div>
       <div class="content">
         <div class="hint" style=${{ fontWeight: 700, margin: '4px 0' }}>Members</div>
@@ -261,13 +263,16 @@ export function HouseholdScreen({ nav, householdId, user, onHouseholdChange, pre
         `}
 
         ${isOwner && pendingToApprove.length > 0 && html`
-          <div class="card">
-            <div class="hint" style=${{ fontWeight: 700, marginBottom: 6 }}>Requests to join your household</div>
+          <div class="card pending-request-card">
+            <div class="hint" style=${{ fontWeight: 700, marginBottom: 6 }}>Requests to join your household (${pendingToApprove.length})</div>
             ${pendingToApprove.map((r) => html`
-              <div class="item-row" key=${r.id}>
-                <label style=${{ flex: 1 }}>${r.profiles?.display_name || r.profiles?.username || 'Someone'}</label>
-                <button class="icon-btn" title="Approve" onClick=${() => doApprove(r.id)}>✓</button>
-                <button class="icon-btn" title="Reject" onClick=${() => doReject(r.id)}>✕</button>
+              <div class="pending-request-row" key=${r.id}>
+                <div style=${{ fontWeight: 600 }}>${r.profiles?.display_name || r.profiles?.username || 'Someone'}</div>
+                <div class="hint">requested ${new Date(r.requested_at).toLocaleDateString()}</div>
+                <div class="btn-row">
+                  <button class="btn btn-secondary" onClick=${() => doReject(r.id)}>Reject</button>
+                  <button class="btn btn-primary" onClick=${() => doApprove(r.id)}>Approve</button>
+                </div>
               </div>
             `)}
           </div>

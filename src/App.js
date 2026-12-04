@@ -17,6 +17,7 @@ import { GroupDetailScreen } from './screens/GroupDetailScreen.js';
 import { AdminScreen } from './screens/AdminScreen.js';
 import { ProfileScreen } from './screens/ProfileScreen.js';
 import { ArchivedListsScreen } from './screens/ArchivedListsScreen.js';
+import { ApprovalsScreen } from './screens/ApprovalsScreen.js';
 
 // Tiny stack-based router: { name, params }[]
 export function App() {
@@ -211,6 +212,8 @@ export function App() {
     screen = html`<${ProfileScreen} nav=${nav} user=${user} />`;
   } else if (top.name === 'archivedLists') {
     screen = html`<${ArchivedListsScreen} nav=${nav} householdId=${householdId} user=${user} />`;
+  } else if (top.name === 'approvals') {
+    screen = html`<${ApprovalsScreen} nav=${nav} user=${user} />`;
   } else {
     screen = html`<div class="content"><p>Unknown screen</p></div>`;
   }

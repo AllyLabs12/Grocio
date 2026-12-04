@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { html } from '../lib/html.js';
 import { fetchMyGroups, createGroup, previewGroupInvite, joinGroupViaCode, fetchMyGroupRequests } from '../lib/data.js';
+import { PendingApprovalsBadge } from '../components/PendingApprovalsBadge.js';
 
 export function GroupsScreen({ nav, user, prefillCode }) {
   const [groups, setGroups] = useState(null);
@@ -73,6 +74,7 @@ export function GroupsScreen({ nav, user, prefillCode }) {
       <div class="topbar">
         <button class="back-btn" onClick=${() => nav.pop()}>←</button>
         <h1>Groups</h1>
+        <${PendingApprovalsBadge} user=${user} nav=${nav} />
       </div>
       <div class="content">
         <p class="hint">Groups are for shared lists with people who aren't in your household — a potluck, a trip, an event. Everyone keeps their own household too.</p>

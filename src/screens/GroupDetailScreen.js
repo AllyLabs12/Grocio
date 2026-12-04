@@ -157,13 +157,16 @@ export function GroupDetailScreen({ nav, user, group }) {
         </div>
 
         ${isCreator && pendingToApprove.length > 0 && html`
-          <div class="card">
-            <div class="hint" style=${{ fontWeight: 700, marginBottom: 6 }}>Requests to join</div>
+          <div class="card pending-request-card">
+            <div class="hint" style=${{ fontWeight: 700, marginBottom: 6 }}>Requests to join (${pendingToApprove.length})</div>
             ${pendingToApprove.map((r) => html`
-              <div class="item-row" key=${r.id}>
-                <label style=${{ flex: 1 }}>${r.profiles?.display_name || r.profiles?.username || 'Someone'}</label>
-                <button class="icon-btn" title="Approve" onClick=${() => doApprove(r.id)}>✓</button>
-                <button class="icon-btn" title="Reject" onClick=${() => doReject(r.id)}>✕</button>
+              <div class="pending-request-row" key=${r.id}>
+                <div style=${{ fontWeight: 600 }}>${r.profiles?.display_name || r.profiles?.username || 'Someone'}</div>
+                <div class="hint">requested ${new Date(r.requested_at).toLocaleDateString()}</div>
+                <div class="btn-row">
+                  <button class="btn btn-secondary" onClick=${() => doReject(r.id)}>Reject</button>
+                  <button class="btn btn-primary" onClick=${() => doApprove(r.id)}>Approve</button>
+                </div>
               </div>
             `)}
           </div>

@@ -1115,6 +1115,38 @@ export async function fetchAllPendingRequests() {
   return data;
 }
 
+// Every pending request THIS user can personally act on — the owner of a
+// household, or the creator of a group — across every household/group
+// they own, in one place. This is what powers the global "needs your
+// approval" indicator (see PendingApprovalsBadge.js) so a request never
+// just sits invisible unless its one specific household/group screen
+// happens to get revisited.
+export async function fetchMyPendingApprovals(userId) {
+  const [{ data: ownedHouseholds, error: hErr }, { data: ownedGroups, error: gErr }] = await Promise.all([
+    supabase.from('household_members').select('household_id').eq('user_id', userId).eq('role', 'owner'),
+    supabase.from('groups').select('id').eq('created_by', userId),
+  ]);
+  if (hErr) throw hErr;
+  if (gErr) throw gErr;
+
+  const householdIds = (ownedHouseholds || []).map((h) => h.household_id);
+  const groupIds = (ownedGroups || []).map((g) => g.id);
+  if (householdIds.length === 0 && groupIds.length === 0) return [];
+
+  const orParts = [];
+  if (householdIds.length > 0) orParts.push(`household_id.in.(${householdIds.join(',')})`);
+  if (groupIds.length > 0) orParts.push(`group_id.in.(${groupIds.join(',')})`);
+
+  const { data, error } = await supabase
+    .from('membership_requests')
+    .select('id, status, requested_at, user_id, household_id, group_id, profiles(username, display_name), households(name), groups(name)')
+    .eq('status', 'pending')
+    .or(orParts.join(','))
+    .order('requested_at');
+  if (error) throw error;
+  return data;
+}
+
 export async function approveMembershipRequest(requestId) {
   const { error } = await supabase.rpc('approve_membership_request', { request_id: requestId });
   if (error) throw error;

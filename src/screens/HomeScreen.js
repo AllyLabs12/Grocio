@@ -3,6 +3,7 @@ import { html } from '../lib/html.js';
 import { fetchLists, reorderLists, signOut } from '../lib/data.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
 import { BurgerMenu } from '../components/BurgerMenu.js';
+import { PendingApprovalsBadge } from '../components/PendingApprovalsBadge.js';
 import { ListCard } from '../components/ListCard.js';
 
 export function HomeScreen({ nav, householdId, user, role }) {
@@ -122,6 +123,7 @@ export function HomeScreen({ nav, householdId, user, role }) {
           <h1 class="brand-wordmark">Grocio <span class="brand-byline">by Shoppe5.com</span></h1>
           <div class="brand-tagline">Your Groceries & Shopping companion.</div>
         </div>
+        <${PendingApprovalsBadge} user=${user} nav=${nav} />
         <${ThemeToggle} />
         <${BurgerMenu} items=${menuItems} />
       </div>
