@@ -122,7 +122,7 @@ export function GroupDetailScreen({ nav, user, group }) {
         ${!lists && html`<p>Loading…</p>`}
         ${lists && lists.length === 0 && html`<p class="hint">No lists yet for this group.</p>`}
         ${lists && lists.map((l) => html`
-          <div class="card list-card" key=${l.id} onClick=${() => nav.push('listDetail', { list: l })}>
+          <div class="card static-list-tile" key=${l.id} onClick=${() => nav.push('listDetail', { list: l })}>
             <div>
               <div class="name">${l.name}</div>
               <div class="meta">${l.description || new Date(l.created_at).toLocaleDateString()}</div>

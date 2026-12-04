@@ -1161,6 +1161,14 @@ export async function removeHouseholdMember(householdId, userId) {
 // ---------- Groups (shared lists across people/households, e.g. a potluck
 // or event, without merging anyone's actual household) ----------
 
+// Join requests land on GroupDetailScreen (see membership_requests
+// migration), but a group's creator doesn't necessarily revisit that
+// screen — unlike a household, which is the one screen its owner is on
+// all the time, a group is easy to create and forget. Without a signal on
+// the groups list itself, a request can sit "pending" indefinitely with
+// nobody ever seeing it to approve or reject. So this also fetches how
+// many requests are waiting on each group this user created, and
+// GroupsScreen surfaces it as a badge right on the list.
 export async function fetchMyGroups(userId) {
   const { data, error } = await supabase
     .from('group_members')
@@ -1168,14 +1176,31 @@ export async function fetchMyGroups(userId) {
     .eq('user_id', userId)
     .order('joined_at');
   if (error) throw error;
-  return data
-    .filter((r) => r.groups)
-    .map((r) => ({
-      ...r.groups,
-      _role: r.role,
-      _memberCount: r.groups.group_members?.[0]?.count ?? null,
-      group_members: undefined,
-    }));
+
+  const rows = data.filter((r) => r.groups);
+  const ownedGroupIds = rows.filter((r) => r.groups.created_by === userId).map((r) => r.groups.id);
+
+  let pendingCountByGroup = new Map();
+  if (ownedGroupIds.length > 0) {
+    const { data: pendingRows, error: pendingErr } = await supabase
+      .from('membership_requests')
+      .select('group_id')
+      .in('group_id', ownedGroupIds)
+      .eq('status', 'pending');
+    if (pendingErr) throw pendingErr;
+    pendingCountByGroup = (pendingRows || []).reduce((map, r) => {
+      map.set(r.group_id, (map.get(r.group_id) ?? 0) + 1);
+      return map;
+    }, new Map());
+  }
+
+  return rows.map((r) => ({
+    ...r.groups,
+    _role: r.role,
+    _memberCount: r.groups.group_members?.[0]?.count ?? null,
+    _pendingCount: pendingCountByGroup.get(r.groups.id) ?? 0,
+    group_members: undefined,
+  }));
 }
 
 export async function createGroup({ name, userId }) {

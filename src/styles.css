@@ -196,6 +196,13 @@ h1.brand-wordmark { font-size: 52px; line-height: 1; font-weight: 800; letter-sp
    so the rest of the list makes room exactly where it would land. */
 .list-card-placeholder { border-radius: var(--radius-lg); background: var(--border); opacity: 0.4; margin-bottom: 10px; }
 .list-card-ghost-tile { box-shadow: var(--shadow-lg); transform: scale(1.03); cursor: grabbing; }
+
+/* A plain clickable row-card (group tile, a group's own list tile) that
+   isn't swipeable/reorderable and so doesn't go through <ListCard> or its
+   gesture plumbing — just the flex layout + padding .list-card used to
+   give these for free before it became gesture-specific (position, zero
+   padding, touch-action) for the swipe/reorder feature. */
+.static-list-tile { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px; }
 .badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--badge-bg); color: var(--badge-text); font-weight: 600; }
 
 input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="tel"], select {

@@ -80,7 +80,7 @@ export function GroupsScreen({ nav, user, prefillCode }) {
         ${!groups && html`<p>Loading…</p>`}
         ${groups && groups.length === 0 && html`<div class="empty-state"><div class="big">🎉</div><p>No groups yet.</p></div>`}
         ${groups && groups.map((g) => html`
-          <div class="card list-card" key=${g.id} onClick=${() => nav.push('groupDetail', { group: g })}>
+          <div class="card static-list-tile" key=${g.id} onClick=${() => nav.push('groupDetail', { group: g })}>
             <div>
               <div class="name">${g.name}</div>
               <div class="meta">
@@ -88,6 +88,11 @@ export function GroupsScreen({ nav, user, prefillCode }) {
                 ${g._memberCount != null && html` · ${g._memberCount} member${g._memberCount === 1 ? '' : 's'}`}
               </div>
             </div>
+            ${g._pendingCount > 0 && html`
+              <span class="badge" style=${{ background: 'var(--danger)', color: '#fff' }}>
+                ${g._pendingCount} to approve
+              </span>
+            `}
           </div>
         `)}
 
