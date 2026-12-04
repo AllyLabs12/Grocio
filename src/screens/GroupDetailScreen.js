@@ -7,22 +7,49 @@ import {
   leaveGroup,
   removeGroupMember,
   fetchListsForGroup,
+  fetchPendingRequestsForGroup,
+  approveMembershipRequest,
+  rejectMembershipRequest,
 } from '../lib/data.js';
 
 export function GroupDetailScreen({ nav, user, group }) {
   const [members, setMembers] = useState(null);
   const [lists, setLists] = useState(null);
   const [inviteCode, setInviteCode] = useState('');
+  const [pendingToApprove, setPendingToApprove] = useState([]);
   const [toast, setToast] = useState('');
 
   const flash = (msg) => { setToast(msg); setTimeout(() => setToast(''), 1800); };
 
   const reloadMembers = () => fetchGroupMembers(group.id).then(setMembers).catch(console.error);
   const reloadLists = () => fetchListsForGroup(group.id).then(setLists).catch(console.error);
-  useEffect(() => { reloadMembers(); reloadLists(); }, [group.id]);
+  const reloadPending = () => fetchPendingRequestsForGroup(group.id).then(setPendingToApprove).catch(console.error);
+  useEffect(() => { reloadMembers(); reloadLists(); reloadPending(); }, [group.id]);
   useEffect(() => { getOrCreateGroupInviteCode(group.id).then(setInviteCode).catch(console.error); }, [group.id]);
 
   const isCreator = group.created_by === user.id;
+
+  const doApprove = async (reqId) => {
+    try {
+      await approveMembershipRequest(reqId);
+      flash('Approved');
+      reloadPending();
+      reloadMembers();
+    } catch (err) {
+      alert(err.message || 'Could not approve that request');
+    }
+  };
+
+  const doReject = async (reqId) => {
+    if (!window.confirm('Reject this join request?')) return;
+    try {
+      await rejectMembershipRequest(reqId);
+      flash('Rejected');
+      reloadPending();
+    } catch (err) {
+      alert(err.message || 'Could not reject that request');
+    }
+  };
 
   const copyInvite = async () => {
     try {
@@ -110,6 +137,19 @@ export function GroupDetailScreen({ nav, user, group }) {
           </div>
           <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${doRegenerate}>Regenerate code</button>
         </div>
+
+        ${isCreator && pendingToApprove.length > 0 && html`
+          <div class="card">
+            <div class="hint" style=${{ fontWeight: 700, marginBottom: 6 }}>Requests to join</div>
+            ${pendingToApprove.map((r) => html`
+              <div class="item-row" key=${r.id}>
+                <label style=${{ flex: 1 }}>${r.profiles?.display_name || r.profiles?.username || 'Someone'}</label>
+                <button class="icon-btn" title="Approve" onClick=${() => doApprove(r.id)}>✓</button>
+                <button class="icon-btn" title="Reject" onClick=${() => doReject(r.id)}>✕</button>
+              </div>
+            `)}
+          </div>
+        `}
 
         <button class="btn btn-secondary" onClick=${doLeave}>Leave group</button>
       </div>

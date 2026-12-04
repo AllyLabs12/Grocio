@@ -1,6 +1,11 @@
-import { supabase } from './supabaseClient.js';
+import { supabase, SUPABASE_FUNCTIONS_URL } from './supabaseClient.js';
 
 // ---------- Auth ----------
+//
+// Day-to-day sign-in is username + password (signInWithUsername /
+// signUpWithUsername below) — the browser can offer to save those.
+// Email OTP (code or link) is kept only for the forgot-password / account
+// recovery flow (requestPasswordReset / verifyPasswordResetCode).
 
 export async function getSession() {
   const { data } = await supabase.auth.getSession();
@@ -12,33 +17,86 @@ export function onAuthChange(cb) {
   return () => data.subscription.unsubscribe();
 }
 
-export async function sendMagicLink(email) {
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: window.location.origin },
-  });
-  if (error) throw error;
+const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
+
+export function validateUsername(username) {
+  return USERNAME_RE.test((username || '').trim().toLowerCase());
 }
 
-// Verifies the 6-digit code from the same email the magic link comes in —
-// an alternative to tapping the link. This matters more than it sounds:
-// tapping a link from an email app often opens it in that app's own
-// in-app browser (a separate storage/session context from wherever Grocio
-// is actually used), so the signed-in session ends up stranded there and
-// "remember me" has nothing to remember back in the real app. Typing the
-// code keeps everything in the one browser tab the whole time.
-export async function verifyEmailCode(email, code) {
-  const { data, error } = await supabase.auth.verifyOtp({
-    email,
-    token: code.trim(),
-    type: 'email',
+export async function signUpWithUsername({ username, email, password, displayName }) {
+  const uname = username.trim().toLowerCase();
+  if (!validateUsername(uname)) {
+    throw new Error('Username must be 3-20 characters: lowercase letters, numbers, underscore only.');
+  }
+  const { data, error } = await supabase.auth.signUp({
+    email: email.trim(),
+    password,
+    options: {
+      data: { username: uname, display_name: (displayName || uname).trim() },
+      emailRedirectTo: window.location.origin,
+    },
   });
   if (error) throw error;
   return data;
 }
 
+// Supabase Auth keys sign-in on email, so a username sign-in resolves the
+// username to its email first (via the email_for_username RPC) and then
+// signs in normally. autoComplete="username"/"current-password" on the
+// actual <input> fields (AuthScreen.js) is what lets the browser offer to
+// save/fill these — nothing special is needed here for that.
+export async function signInWithUsername(username, password) {
+  const { data: email, error: lookupErr } = await supabase.rpc('email_for_username', { uname: username.trim() });
+  if (lookupErr) throw lookupErr;
+  if (!email) throw new Error('No account with that username — check it, or sign up.');
+
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  return data;
+}
+
+// ---------- Password reset / account recovery (email-based only) ----------
+
+export async function requestPasswordReset(email) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    redirectTo: window.location.origin,
+  });
+  if (error) throw error;
+}
+
+// Verifying the 6-digit recovery code (sent alongside the recovery link —
+// same email, same reasoning as the old magic-link flow: a link tapped
+// from an email app often opens in that app's own in-app browser, a
+// separate storage context from wherever Grocio is actually used, so the
+// code is the reliable path) signs the user into a short-lived recovery
+// session, just long enough to set a new password.
+export async function verifyPasswordResetCode(email, code) {
+  const { data, error } = await supabase.auth.verifyOtp({
+    email: email.trim(),
+    token: code.trim(),
+    type: 'recovery',
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function setNewPassword(password) {
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw error;
+}
+
 export async function signOut() {
   await supabase.auth.signOut();
+}
+
+// Cheap self-check used right after sign-in to catch a disabled account
+// early with a clear message, rather than letting it silently fail later
+// as empty household/group data (which is what RLS alone would produce —
+// see is_household_member etc. in migration 20261204030000).
+export async function fetchMyAccountStatus(userId) {
+  const { data, error } = await supabase.from('profiles').select('disabled, username').eq('id', userId).single();
+  if (error) throw error;
+  return data;
 }
 
 // ---------- Bootstrap: ensure the user has a default household ----------
@@ -614,11 +672,13 @@ export async function upsertItemPreference({ householdId, itemId, lastUnit, last
 // Every sign-in bootstraps its own solo household (ensureDefaultHousehold
 // above). To actually share lists with someone, one person invites the
 // other: generate an invite code, the other person redeems it via
-// join_household_via_code (a security-definer RPC — the only way to join a
-// household that already has members; see migration 20261204020000). On
-// success their profile.default_household_id switches to the shared
-// household, so "Primary Household" always means "whichever household this
-// login currently belongs to by default."
+// join_household_via_code. That no longer joins outright, though — it
+// files a pending row in membership_requests (see migration
+// 20261204030000) that the household's owner, or any admin/moderator from
+// the Admin Portal, has to approve first. Once approved, the requester
+// still has to explicitly switch to it (switchToApprovedHousehold below) —
+// approval only creates the household_members row, it doesn't change
+// anyone's default household out from under them.
 
 export async function fetchHouseholdMembers(householdId) {
   const { data, error } = await supabase
@@ -663,20 +723,92 @@ export async function previewHouseholdInvite(code) {
   return data; // household name
 }
 
-// Joins the household behind the code and makes it this user's new default
-// (primary) household. Their old solo household, if any, is left intact
-// but no longer used — see leaveHousehold for the reverse direction.
-export async function joinHouseholdViaCode(code, userId) {
+// Queues a request to join the household behind the code — it does NOT
+// switch anyone's default household anymore; that only happens once the
+// request is approved and the requester calls switchToApprovedHousehold.
+export async function joinHouseholdViaCode(code) {
   const normalized = code.trim().toUpperCase();
-  const { data: newHouseholdId, error } = await supabase.rpc('join_household_via_code', { code: normalized });
+  const { data: householdId, error } = await supabase.rpc('join_household_via_code', { code: normalized });
   if (error) throw error;
+  return householdId;
+}
 
-  const { error: profileErr } = await supabase
-    .from('profiles')
-    .update({ default_household_id: newHouseholdId })
-    .eq('id', userId);
-  if (profileErr) throw profileErr;
-  return newHouseholdId;
+// ---------- Moderator-approved membership requests ----------
+
+export async function fetchMyHouseholdRequests(userId) {
+  const { data, error } = await supabase
+    .from('membership_requests')
+    .select('id, status, requested_at, decided_at, household_id, households(name)')
+    .eq('user_id', userId)
+    .not('household_id', 'is', null)
+    .order('requested_at', { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchMyGroupRequests(userId) {
+  const { data, error } = await supabase
+    .from('membership_requests')
+    .select('id, status, requested_at, decided_at, group_id, groups(name)')
+    .eq('user_id', userId)
+    .not('group_id', 'is', null)
+    .order('requested_at', { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+// Once a household join request shows status 'approved', the
+// household_members row already exists (the approving RPC created it) —
+// this just switches the requester's own default/primary household to it.
+export async function switchToApprovedHousehold(householdId, userId) {
+  const { error } = await supabase.from('profiles').update({ default_household_id: householdId }).eq('id', userId);
+  if (error) throw error;
+  return householdId;
+}
+
+export async function fetchPendingRequestsForHousehold(householdId) {
+  const { data, error } = await supabase
+    .from('membership_requests')
+    .select('id, status, requested_at, user_id, profiles(username, display_name)')
+    .eq('household_id', householdId)
+    .eq('status', 'pending')
+    .order('requested_at');
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchPendingRequestsForGroup(groupId) {
+  const { data, error } = await supabase
+    .from('membership_requests')
+    .select('id, status, requested_at, user_id, profiles(username, display_name)')
+    .eq('group_id', groupId)
+    .eq('status', 'pending')
+    .order('requested_at');
+  if (error) throw error;
+  return data;
+}
+
+// Every pending request across the whole app, for the Admin Portal —
+// RLS (membership_requests' "visible" policy) only returns rows at all if
+// the caller is staff (admin/moderator), so this is naturally scoped.
+export async function fetchAllPendingRequests() {
+  const { data, error } = await supabase
+    .from('membership_requests')
+    .select('id, status, requested_at, user_id, household_id, group_id, profiles(username, display_name), households(name), groups(name)')
+    .eq('status', 'pending')
+    .order('requested_at');
+  if (error) throw error;
+  return data;
+}
+
+export async function approveMembershipRequest(requestId) {
+  const { error } = await supabase.rpc('approve_membership_request', { request_id: requestId });
+  if (error) throw error;
+}
+
+export async function rejectMembershipRequest(requestId) {
+  const { error } = await supabase.rpc('reject_membership_request', { request_id: requestId });
+  if (error) throw error;
 }
 
 // Leaving your current default household would otherwise strand you with no
@@ -776,6 +908,10 @@ export async function previewGroupInvite(code) {
   return data; // group name
 }
 
+// Queues a request to join the group behind the code (see
+// join_household_via_code's comment above — same moderator-approval
+// pattern). Once approved, the group just shows up in fetchMyGroups next
+// time it's reloaded; there's no separate "default group" to switch to.
 export async function joinGroupViaCode(code) {
   const normalized = code.trim().toUpperCase();
   const { data: groupId, error } = await supabase.rpc('join_group_via_code', { code: normalized });
@@ -791,4 +927,92 @@ export async function leaveGroup(groupId, userId) {
 export async function removeGroupMember(groupId, userId) {
   const { error } = await supabase.from('group_members').delete().eq('group_id', groupId).eq('user_id', userId);
   if (error) throw error;
+}
+
+// ---------- Admin Portal ----------
+//
+// Gated client-side on fetchMyRole returning 'admin' or 'moderator' (the
+// Admin Portal entry in the burger menu only shows up then), and gated
+// for real by RLS/RPC authorization on every call below — a non-staff user
+// hitting these directly gets an empty read or a rejected write either way.
+
+export async function fetchMyRole(userId) {
+  const { data, error } = await supabase.from('user_roles').select('role').eq('user_id', userId).maybeSingle();
+  if (error) throw error;
+  return data?.role ?? null; // 'admin' | 'moderator' | null
+}
+
+// All profiles visible to staff (RLS's "profiles staff read" policy), with
+// an optional username search. Role management is admin-only, so the
+// caller also needs fetchUserRoles to know who already has one.
+export async function fetchAllProfiles(search) {
+  let q = supabase
+    .from('profiles')
+    .select('id, username, display_name, email, disabled, default_household_id, created_at')
+    .order('created_at', { ascending: false });
+  if (search?.trim()) q = q.ilike('username', `%${search.trim()}%`);
+  const { data, error } = await q;
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchUserRoles() {
+  const { data, error } = await supabase.from('user_roles').select('user_id, role');
+  if (error) throw error;
+  return data;
+}
+
+// role: 'admin' | 'moderator' | null (null revokes whatever role they had).
+// Admin-only — enforced by RLS on user_roles (migration 20261204030000).
+export async function setUserRole(userId, role) {
+  if (role === null) {
+    const { error } = await supabase.from('user_roles').delete().eq('user_id', userId);
+    if (error) throw error;
+    return;
+  }
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const { error } = await supabase
+    .from('user_roles')
+    .upsert({ user_id: userId, role, granted_by: user?.id ?? null }, { onConflict: 'user_id' });
+  if (error) throw error;
+}
+
+// Admin-only — the RPC itself checks is_admin() and raises if not.
+export async function setUserDisabled(userId, disabled) {
+  const { error } = await supabase.rpc('admin_set_disabled', { target_user: userId, is_disabled: disabled });
+  if (error) throw error;
+}
+
+async function callAdminFunction(name, body) {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session) throw new Error('Not signed in.');
+  const res = await fetch(`${SUPABASE_FUNCTIONS_URL}/${name}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.access_token}`,
+    },
+    body: JSON.stringify(body),
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(payload.error || `Request failed (${res.status})`);
+  return payload;
+}
+
+// Creates a brand-new account outright (pre-confirmed) — needs the service
+// role, hence the Edge Function rather than a plain RPC. Admin-only; the
+// function re-checks is_admin() server-side regardless of what the client
+// thinks.
+export async function adminCreateUser({ username, email, password, displayName }) {
+  return callAdminFunction('admin-create-user', { username, email, password, displayName });
+}
+
+// Permanently deletes the account (cascades to profile, memberships, roles,
+// pending requests, etc.) — also needs the service role. There is no undo.
+export async function adminDeleteUser(userId) {
+  return callAdminFunction('admin-delete-user', { userId });
 }

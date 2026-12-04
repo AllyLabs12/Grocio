@@ -8,6 +8,11 @@ import {
   joinHouseholdViaCode,
   leaveHousehold,
   removeHouseholdMember,
+  fetchMyHouseholdRequests,
+  switchToApprovedHousehold,
+  fetchPendingRequestsForHousehold,
+  approveMembershipRequest,
+  rejectMembershipRequest,
 } from '../lib/data.js';
 
 export function HouseholdScreen({ nav, householdId, user, onHouseholdChange, prefillCode }) {
@@ -15,6 +20,9 @@ export function HouseholdScreen({ nav, householdId, user, onHouseholdChange, pre
   const [inviteCode, setInviteCode] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [joinPreview, setJoinPreview] = useState(null); // household name, awaiting confirm
+  const [requested, setRequested] = useState(false); // just filed a join request
+  const [myRequests, setMyRequests] = useState([]);
+  const [pendingToApprove, setPendingToApprove] = useState([]);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
 
@@ -23,9 +31,48 @@ export function HouseholdScreen({ nav, householdId, user, onHouseholdChange, pre
   const reload = () => fetchHouseholdMembers(householdId).then(setMembers).catch(console.error);
   useEffect(() => { reload(); }, [householdId]);
   useEffect(() => { getOrCreateHouseholdInviteCode(householdId).then(setInviteCode).catch(console.error); }, [householdId]);
+  const reloadMyRequests = () => fetchMyHouseholdRequests(user.id).then(setMyRequests).catch(console.error);
+  useEffect(() => { reloadMyRequests(); }, [user.id]);
+  const reloadPending = () => fetchPendingRequestsForHousehold(householdId).then(setPendingToApprove).catch(console.error);
+  useEffect(() => { reloadPending(); }, [householdId]);
 
   const me = members?.find((m) => m.user_id === user.id);
   const isOwner = me?.role === 'owner';
+
+  const doSwitch = async (reqHouseholdId) => {
+    setBusy(true);
+    try {
+      const newId = await switchToApprovedHousehold(reqHouseholdId, user.id);
+      onHouseholdChange(newId);
+      nav.replace('home');
+    } catch (err) {
+      alert(err.message || 'Could not switch households');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doApprove = async (reqId) => {
+    try {
+      await approveMembershipRequest(reqId);
+      flash('Approved');
+      reloadPending();
+      reload();
+    } catch (err) {
+      alert(err.message || 'Could not approve that request');
+    }
+  };
+
+  const doReject = async (reqId) => {
+    if (!window.confirm('Reject this join request?')) return;
+    try {
+      await rejectMembershipRequest(reqId);
+      flash('Rejected');
+      reloadPending();
+    } catch (err) {
+      alert(err.message || 'Could not reject that request');
+    }
+  };
 
   const copyInvite = async () => {
     try {
@@ -76,14 +123,14 @@ export function HouseholdScreen({ nav, householdId, user, onHouseholdChange, pre
   const confirmJoin = async () => {
     setBusy(true);
     try {
-      const newId = await joinHouseholdViaCode(joinCode, user.id);
-      flash(`Joined ${joinPreview.name}`);
+      await joinHouseholdViaCode(joinCode);
+      flash(`Request sent to ${joinPreview.name}`);
       setJoinCode('');
       setJoinPreview(null);
-      onHouseholdChange(newId);
-      nav.replace('home');
+      setRequested(true);
+      reloadMyRequests();
     } catch (err) {
-      alert(err.message || 'Could not join that household');
+      alert(err.message || 'Could not request to join that household');
     } finally {
       setBusy(false);
     }
@@ -167,14 +214,45 @@ export function HouseholdScreen({ nav, householdId, user, onHouseholdChange, pre
           </div>
           ${joinPreview && html`
             <div style=${{ marginTop: 12 }}>
-              <p>Join <strong>${joinPreview.name}</strong>'s household? You'll start seeing their lists instead of your own.</p>
+              <p>Request to join <strong>${joinPreview.name}</strong>'s household? Their owner (or a moderator) has to approve it before you start seeing their lists.</p>
               <div class="btn-row">
                 <button class="btn btn-secondary" onClick=${() => setJoinPreview(null)}>Cancel</button>
-                <button class="btn btn-primary" onClick=${confirmJoin} disabled=${busy}>${busy ? 'Joining…' : 'Confirm join'}</button>
+                <button class="btn btn-primary" onClick=${confirmJoin} disabled=${busy}>${busy ? 'Sending…' : 'Send join request'}</button>
               </div>
             </div>
           `}
+          ${requested && html`<p class="hint" style=${{ marginTop: 10 }}>Request sent — see status below once it's decided.</p>`}
         </div>
+
+        ${myRequests.length > 0 && html`
+          <div class="card">
+            <div class="hint" style=${{ fontWeight: 700, marginBottom: 6 }}>Your join requests</div>
+            ${myRequests.map((r) => html`
+              <div class="item-row" key=${r.id}>
+                <label style=${{ flex: 1 }}>
+                  ${r.households?.name || 'Household'}
+                  <span class="badge" style=${r.status === 'approved' ? { background: 'var(--badge-bg)' } : {}}>${r.status}</span>
+                </label>
+                ${r.status === 'approved' && html`
+                  <button class="btn btn-secondary" onClick=${() => doSwitch(r.household_id)} disabled=${busy}>Switch to this</button>
+                `}
+              </div>
+            `)}
+          </div>
+        `}
+
+        ${isOwner && pendingToApprove.length > 0 && html`
+          <div class="card">
+            <div class="hint" style=${{ fontWeight: 700, marginBottom: 6 }}>Requests to join your household</div>
+            ${pendingToApprove.map((r) => html`
+              <div class="item-row" key=${r.id}>
+                <label style=${{ flex: 1 }}>${r.profiles?.display_name || r.profiles?.username || 'Someone'}</label>
+                <button class="icon-btn" title="Approve" onClick=${() => doApprove(r.id)}>✓</button>
+                <button class="icon-btn" title="Reject" onClick=${() => doReject(r.id)}>✕</button>
+              </div>
+            `)}
+          </div>
+        `}
 
         <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${doLeave}>Leave this household</button>
       </div>

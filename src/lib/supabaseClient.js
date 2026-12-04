@@ -6,6 +6,11 @@ import { getRememberMe } from './rememberMe.js';
 const SUPABASE_URL = 'https://cngngidmylonsqbuabix.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_djidAa_c703a66OjShGF_g_3qeaLlKX';
 
+// Base URL for the admin-only Edge Functions (admin-create-user,
+// admin-delete-user) — these need the service role, so they can't be plain
+// RPCs; see supabase/functions/.
+export const SUPABASE_FUNCTIONS_URL = `${SUPABASE_URL}/functions/v1`;
+
 // "Remember me" (set on the sign-in screen) decides where Supabase keeps the
 // session token: localStorage survives closing the browser entirely (auto
 // signed-in next visit); sessionStorage is wiped when the browser/tab closes

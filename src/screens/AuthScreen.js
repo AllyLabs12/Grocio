@@ -1,105 +1,293 @@
 import React, { useState } from 'react';
 import { html } from '../lib/html.js';
-import { sendMagicLink, verifyEmailCode } from '../lib/data.js';
+import {
+  signInWithUsername,
+  signUpWithUsername,
+  requestPasswordReset,
+  verifyPasswordResetCode,
+  setNewPassword,
+  validateUsername,
+} from '../lib/data.js';
 import { getRememberMe, setRememberMe } from '../lib/rememberMe.js';
 
+// Four modes:
+//  - signin: username + password (the day-to-day path; browsers can offer
+//    to save this).
+//  - signup: username + display name + email + password. Email is still
+//    needed — it's how Supabase Auth actually identifies the account, and
+//    it's where password-reset/recovery mail goes.
+//  - forgot: enter the email on file; sends a 6-digit recovery code (and a
+//    recovery link, as a fallback for tapping it instead).
+//  - forgot-verify: enter that code, then set a new password.
 export function AuthScreen() {
-  const [email, setEmail] = useState('');
-  const [sent, setSent] = useState(false);
-  const [code, setCode] = useState('');
+  const [mode, setMode] = useState('signin');
   const [error, setError] = useState('');
-  const [codeError, setCodeError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [verifying, setVerifying] = useState(false);
+
+  // Sign in
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(getRememberMe);
 
-  const submit = async (e) => {
+  // Sign up
+  const [suUsername, setSuUsername] = useState('');
+  const [suDisplayName, setSuDisplayName] = useState('');
+  const [suEmail, setSuEmail] = useState('');
+  const [suPassword, setSuPassword] = useState('');
+  const [signedUp, setSignedUp] = useState(false);
+
+  // Forgot password
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetSent, setResetSent] = useState(false);
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPasswordValue] = useState('');
+
+  const goTo = (m) => {
+    setMode(m);
+    setError('');
+  };
+
+  const submitSignIn = async (e) => {
     e.preventDefault();
     setError('');
     setBusy(true);
     try {
-      // Recorded before the link/code is sent: read again once the session
-      // actually gets written (either right here after verifying the code,
-      // or later from the magic-link callback if the link is tapped
-      // instead), to decide whether it goes into localStorage (stays
-      // signed in after closing the browser) or sessionStorage (signed out
-      // once the browser/tab closes).
+      // Recorded before signing in: read again once the session is
+      // actually written, to decide whether it goes into localStorage
+      // (stays signed in after closing the browser) or sessionStorage
+      // (signed out once the browser/tab closes).
       setRememberMe(remember);
-      await sendMagicLink(email.trim());
-      setSent(true);
+      await signInWithUsername(username.trim(), password);
     } catch (err) {
-      setError(err.message || 'Could not send sign-in email. Try again.');
+      setError(err.message || 'Could not sign in. Check your username and password.');
     } finally {
       setBusy(false);
     }
   };
 
-  const verify = async (e) => {
+  const submitSignUp = async (e) => {
     e.preventDefault();
-    setCodeError('');
-    setVerifying(true);
+    setError('');
+    if (!validateUsername(suUsername)) {
+      setError('Username must be 3-20 characters: lowercase letters, numbers, underscore only.');
+      return;
+    }
+    if (suPassword.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+    setBusy(true);
     try {
-      // Succeeding here signs the user in immediately, right in this tab —
-      // App.js's auth listener picks it up and moves on from this screen.
-      await verifyEmailCode(email.trim(), code);
+      setRememberMe(remember);
+      const result = await signUpWithUsername({
+        username: suUsername,
+        email: suEmail.trim(),
+        password: suPassword,
+        displayName: suDisplayName,
+      });
+      // If email confirmation is on, there's no session yet until they
+      // confirm; if it's off, signUp already returns a session and
+      // App.js's auth listener moves on by itself.
+      if (!result.session) setSignedUp(true);
     } catch (err) {
-      setCodeError(err.message || 'That code didn\'t work — check it and try again.');
+      setError(err.message || 'Could not create your account.');
     } finally {
-      setVerifying(false);
+      setBusy(false);
     }
   };
+
+  const submitRequestReset = async (e) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await requestPasswordReset(resetEmail.trim());
+      setResetSent(true);
+    } catch (err) {
+      setError(err.message || 'Could not send a reset email.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitVerifyReset = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (newPassword.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await verifyPasswordResetCode(resetEmail.trim(), resetCode);
+      await setNewPassword(newPassword);
+      // Signs the user straight in on the new password — App.js picks up
+      // the now-active recovery-turned-real session automatically.
+    } catch (err) {
+      setError(err.message || "That code didn't work — check it and try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  let body;
+
+  if (mode === 'signup') {
+    body = signedUp
+      ? html`<div class="card">
+          <p>Almost there — check <strong>${suEmail}</strong> to confirm your account, then sign in.</p>
+          <button class="btn btn-secondary" onClick=${() => { setSignedUp(false); goTo('signin'); }}>Back to sign in</button>
+        </div>`
+      : html`<form class="card" onSubmit=${submitSignUp}>
+          <label class="hint">Username</label>
+          <input
+            type="text"
+            required
+            autoComplete="username"
+            placeholder="jane_doe"
+            value=${suUsername}
+            onInput=${(e) => setSuUsername(e.target.value.toLowerCase())}
+          />
+          <div style=${{ height: '10px' }} />
+          <label class="hint">Display name</label>
+          <input
+            type="text"
+            autoComplete="name"
+            placeholder="Jane"
+            value=${suDisplayName}
+            onInput=${(e) => setSuDisplayName(e.target.value)}
+          />
+          <div style=${{ height: '10px' }} />
+          <label class="hint">Email</label>
+          <input
+            type="email"
+            required
+            autoComplete="email"
+            placeholder="you@example.com"
+            value=${suEmail}
+            onInput=${(e) => setSuEmail(e.target.value)}
+          />
+          <p class="hint" style=${{ marginTop: 2 }}>Used only for password reset/recovery — you'll sign in with your username.</p>
+          <label class="hint">Password</label>
+          <input
+            type="password"
+            required
+            minlength="8"
+            autoComplete="new-password"
+            placeholder="At least 8 characters"
+            value=${suPassword}
+            onInput=${(e) => setSuPassword(e.target.value)}
+          />
+          <div style=${{ height: '12px' }} />
+          <button class="btn btn-primary" type="submit" disabled=${busy}>
+            ${busy ? 'Creating account…' : 'Create account'}
+          </button>
+          ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
+          <button type="button" class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => goTo('signin')}>
+            Already have an account? Sign in
+          </button>
+        </form>`;
+  } else if (mode === 'forgot') {
+    body = resetSent
+      ? html`<div class="card">
+          <p>Check <strong>${resetEmail}</strong> for a 6-digit code (and a reset link, if you'd rather tap that instead).</p>
+          <form onSubmit=${submitVerifyReset}>
+            <label class="hint">Enter the code</label>
+            <input
+              type="text"
+              inputmode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              maxlength="8"
+              placeholder="123456"
+              value=${resetCode}
+              onInput=${(e) => setResetCode(e.target.value)}
+              style=${{ textAlign: 'center', fontSize: '22px', fontWeight: 700, letterSpacing: '4px' }}
+            />
+            <div style=${{ height: '10px' }} />
+            <label class="hint">New password</label>
+            <input
+              type="password"
+              required
+              minlength="8"
+              autoComplete="new-password"
+              placeholder="At least 8 characters"
+              value=${newPassword}
+              onInput=${(e) => setNewPasswordValue(e.target.value)}
+            />
+            <div style=${{ height: '12px' }} />
+            <button class="btn btn-primary" type="submit" disabled=${busy || !resetCode.trim() || !newPassword}>
+              ${busy ? 'Saving…' : 'Verify & set new password'}
+            </button>
+            ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
+          </form>
+          <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => { setResetSent(false); setResetCode(''); }}>
+            Use a different email
+          </button>
+        </div>`
+      : html`<form class="card" onSubmit=${submitRequestReset}>
+          <label class="hint">Email on your account</label>
+          <input
+            type="email"
+            required
+            autoComplete="email"
+            placeholder="you@example.com"
+            value=${resetEmail}
+            onInput=${(e) => setResetEmail(e.target.value)}
+          />
+          <div style=${{ height: '12px' }} />
+          <button class="btn btn-primary" type="submit" disabled=${busy}>
+            ${busy ? 'Sending…' : 'Send reset code'}
+          </button>
+          ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
+          <button type="button" class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => goTo('signin')}>
+            Back to sign in
+          </button>
+        </form>`;
+  } else {
+    body = html`<form class="card" onSubmit=${submitSignIn}>
+      <label class="hint">Username</label>
+      <input
+        type="text"
+        required
+        autoComplete="username"
+        autoFocus
+        placeholder="jane_doe"
+        value=${username}
+        onInput=${(e) => setUsername(e.target.value)}
+      />
+      <div style=${{ height: '10px' }} />
+      <label class="hint">Password</label>
+      <input
+        type="password"
+        required
+        autoComplete="current-password"
+        placeholder="Your password"
+        value=${password}
+        onInput=${(e) => setPassword(e.target.value)}
+      />
+      <label class="checkbox-row">
+        <input type="checkbox" checked=${remember} onChange=${(e) => setRemember(e.target.checked)} />
+        <span>Keep me signed in on this device</span>
+      </label>
+      <div style=${{ height: '12px' }} />
+      <button class="btn btn-primary" type="submit" disabled=${busy}>
+        ${busy ? 'Signing in…' : 'Sign in'}
+      </button>
+      ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
+      <div class="btn-row" style=${{ marginTop: 10 }}>
+        <button type="button" class="btn btn-secondary" onClick=${() => goTo('forgot')}>Forgot password?</button>
+        <button type="button" class="btn btn-secondary" onClick=${() => goTo('signup')}>Create account</button>
+      </div>
+    </form>`;
+  }
 
   return html`
     <div class="auth-wrap">
       <div class="hero">
         <img src="/assets/grocio-hero.jpg" alt="Grocio — Your Groceries & Shopping companion, by Shoppe5.com" />
       </div>
-      <div class="auth-body">
-      ${sent
-        ? html`<div class="card">
-            <p>Check <strong>${email}</strong> — we sent a 6-digit code (and a sign-in link, if you'd rather tap that instead).</p>
-            <form onSubmit=${verify}>
-              <label class="hint">Enter the code</label>
-              <input
-                type="text"
-                inputmode="numeric"
-                autoComplete="one-time-code"
-                autoFocus
-                maxlength="8"
-                placeholder="123456"
-                value=${code}
-                onInput=${(e) => setCode(e.target.value)}
-                style=${{ textAlign: 'center', fontSize: '22px', fontWeight: 700, letterSpacing: '4px' }}
-              />
-              <div style=${{ height: '12px' }} />
-              <button class="btn btn-primary" type="submit" disabled=${verifying || !code.trim()}>
-                ${verifying ? 'Verifying…' : 'Verify & sign in'}
-              </button>
-              ${codeError && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${codeError}</p>`}
-            </form>
-            <p class="hint" style=${{ marginTop: 14 }}>Didn't get it? Check spam, or go back and try again.</p>
-            <button class="btn btn-secondary" onClick=${() => { setSent(false); setCode(''); setCodeError(''); }}>Use a different email</button>
-          </div>`
-        : html`<form class="card" onSubmit=${submit}>
-            <label class="hint">Email</label>
-            <input
-              type="email"
-              required
-              placeholder="you@example.com"
-              value=${email}
-              onInput=${(e) => setEmail(e.target.value)}
-            />
-            <label class="checkbox-row">
-              <input type="checkbox" checked=${remember} onChange=${(e) => setRemember(e.target.checked)} />
-              <span>Keep me signed in on this device</span>
-            </label>
-            <div style=${{ height: '12px' }} />
-            <button class="btn btn-primary" type="submit" disabled=${busy}>
-              ${busy ? 'Sending…' : 'Send sign-in code'}
-            </button>
-            ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
-          </form>`}
-      </div>
+      <div class="auth-body">${body}</div>
     </div>
   `;
 }

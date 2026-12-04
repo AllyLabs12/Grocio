@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { html } from './lib/html.js';
-import { getSession, onAuthChange, ensureDefaultHousehold } from './lib/data.js';
+import { getSession, onAuthChange, ensureDefaultHousehold, fetchMyRole, fetchMyAccountStatus, signOut } from './lib/data.js';
 import { capturePendingInviteFromUrl, consumePendingInvite } from './lib/pendingInvite.js';
 import { AuthScreen } from './screens/AuthScreen.js';
 import { HomeScreen } from './screens/HomeScreen.js';
@@ -11,6 +11,7 @@ import { CatalogScreen } from './screens/CatalogScreen.js';
 import { HouseholdScreen } from './screens/HouseholdScreen.js';
 import { GroupsScreen } from './screens/GroupsScreen.js';
 import { GroupDetailScreen } from './screens/GroupDetailScreen.js';
+import { AdminScreen } from './screens/AdminScreen.js';
 
 // Tiny stack-based router: { name, params }[]
 export function App() {
@@ -19,6 +20,8 @@ export function App() {
   const [householdError, setHouseholdError] = useState(null);
   const [retryTick, setRetryTick] = useState(0);
   const [stack, setStack] = useState([{ name: 'home', params: {} }]);
+  const [role, setRole] = useState(null); // 'admin' | 'moderator' | null
+  const [disabled, setDisabled] = useState(false);
 
   // Capture a shared invite code from the URL immediately, before sign-in
   // might whisk it away (see pendingInvite.js for why).
@@ -32,17 +35,47 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (session?.user?.id) {
-      setHouseholdError(null);
-      ensureDefaultHousehold(session.user.id)
-        .then(setHouseholdId)
-        .catch((err) => {
-          console.error(err);
-          setHouseholdError(err.message || 'Could not set up your household.');
-        });
-    } else {
+    if (!session?.user?.id) {
       setHouseholdId(null);
+      setRole(null);
+      setDisabled(false);
+      return;
     }
+    let cancelled = false;
+    setHouseholdError(null);
+    // Checked first: a disabled account otherwise just sees confusingly
+    // empty households/groups (RLS quietly denies it everything) rather
+    // than a clear reason why.
+    fetchMyAccountStatus(session.user.id)
+      .then((status) => {
+        if (cancelled) return;
+        if (status?.disabled) {
+          setDisabled(true);
+          return;
+        }
+        ensureDefaultHousehold(session.user.id)
+          .then((id) => !cancelled && setHouseholdId(id))
+          .catch((err) => {
+            if (cancelled) return;
+            console.error(err);
+            setHouseholdError(err.message || 'Could not set up your household.');
+          });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error(err);
+          setHouseholdError(err.message || 'Could not load your account.');
+        }
+      });
+    // Decides whether the burger menu shows an Admin Portal entry at
+    // all — the portal itself still re-checks every action server-side,
+    // this is just so a non-staff user never sees the door.
+    fetchMyRole(session.user.id)
+      .then((r) => !cancelled && setRole(r))
+      .catch(() => !cancelled && setRole(null));
+    return () => {
+      cancelled = true;
+    };
   }, [session?.user?.id, retryTick]);
 
   // Once the household is bootstrapped (i.e. the user is fully signed in and
@@ -106,6 +139,15 @@ export function App() {
   if (!session) {
     return html`<${AuthScreen} />`;
   }
+  if (disabled) {
+    return html`<div class="app-shell"><div class="content">
+      <div class="card">
+        <p>This account has been disabled.</p>
+        <p class="hint">If you think that's a mistake, contact whoever administers your household's Grocio.</p>
+        <button class="btn btn-secondary" onClick=${() => signOut()}>Sign out</button>
+      </div>
+    </div></div>`;
+  }
   if (householdError) {
     return html`<div class="app-shell"><div class="content">
       <div class="card">
@@ -125,7 +167,7 @@ export function App() {
 
   let screen;
   if (top.name === 'home') {
-    screen = html`<${HomeScreen} nav=${nav} householdId=${householdId} user=${user} />`;
+    screen = html`<${HomeScreen} nav=${nav} householdId=${householdId} user=${user} role=${role} />`;
   } else if (top.name === 'newList') {
     screen = html`<${NewListScreen} nav=${nav} householdId=${householdId} groupId=${top.params.groupId ?? null} user=${user} />`;
   } else if (top.name === 'addItems') {
@@ -140,6 +182,8 @@ export function App() {
     screen = html`<${GroupsScreen} nav=${nav} user=${user} prefillCode=${top.params.prefillCode ?? null} />`;
   } else if (top.name === 'groupDetail') {
     screen = html`<${GroupDetailScreen} nav=${nav} user=${user} group=${top.params.group} />`;
+  } else if (top.name === 'admin') {
+    screen = html`<${AdminScreen} nav=${nav} user=${user} role=${role} />`;
   } else {
     screen = html`<div class="content"><p>Unknown screen</p></div>`;
   }

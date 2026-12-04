@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { html } from '../lib/html.js';
-import { fetchMyGroups, createGroup, previewGroupInvite, joinGroupViaCode } from '../lib/data.js';
+import { fetchMyGroups, createGroup, previewGroupInvite, joinGroupViaCode, fetchMyGroupRequests } from '../lib/data.js';
 
 export function GroupsScreen({ nav, user, prefillCode }) {
   const [groups, setGroups] = useState(null);
@@ -8,10 +8,13 @@ export function GroupsScreen({ nav, user, prefillCode }) {
   const [newName, setNewName] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [joinPreview, setJoinPreview] = useState(null);
+  const [myRequests, setMyRequests] = useState([]);
   const [busy, setBusy] = useState(false);
 
   const reload = () => fetchMyGroups(user.id).then(setGroups).catch(console.error);
   useEffect(() => { reload(); }, [user.id]);
+  const reloadMyRequests = () => fetchMyGroupRequests(user.id).then(setMyRequests).catch(console.error);
+  useEffect(() => { reloadMyRequests(); }, [user.id]);
 
   const submitCreate = async () => {
     if (!newName.trim()) return;
@@ -57,9 +60,9 @@ export function GroupsScreen({ nav, user, prefillCode }) {
       await joinGroupViaCode(joinCode);
       setJoinCode('');
       setJoinPreview(null);
-      reload();
+      reloadMyRequests();
     } catch (err) {
-      alert(err.message || 'Could not join that group');
+      alert(err.message || 'Could not request to join that group');
     } finally {
       setBusy(false);
     }
@@ -113,14 +116,26 @@ export function GroupsScreen({ nav, user, prefillCode }) {
           </div>
           ${joinPreview && html`
             <div style=${{ marginTop: 12 }}>
-              <p>Join <strong>${joinPreview.name}</strong>?</p>
+              <p>Request to join <strong>${joinPreview.name}</strong>? The creator (or a moderator) has to approve it first.</p>
               <div class="btn-row">
                 <button class="btn btn-secondary" onClick=${() => setJoinPreview(null)}>Cancel</button>
-                <button class="btn btn-primary" onClick=${confirmJoin} disabled=${busy}>${busy ? 'Joining…' : 'Confirm join'}</button>
+                <button class="btn btn-primary" onClick=${confirmJoin} disabled=${busy}>${busy ? 'Sending…' : 'Send join request'}</button>
               </div>
             </div>
           `}
         </div>
+
+        ${myRequests.filter((r) => r.status !== 'approved').length > 0 && html`
+          <div class="card">
+            <div class="hint" style=${{ fontWeight: 700, marginBottom: 6 }}>Your join requests</div>
+            ${myRequests.filter((r) => r.status !== 'approved').map((r) => html`
+              <div class="item-row" key=${r.id}>
+                <label style=${{ flex: 1 }}>${r.groups?.name || 'Group'}</label>
+                <span class="badge">${r.status}</span>
+              </div>
+            `)}
+          </div>
+        `}
       </div>
     </div>
   `;
