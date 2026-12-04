@@ -20,7 +20,7 @@ const HELP_SECTIONS = [
       'Each list has three modes, switched with the buttons at the top: View (the default) is a plain read-only list; Edit lets you change quantity, unit, brand and notes, add more items, or remove a row; Shopping adds a checkbox per item so you can tick things off as you buy them.',
       'Tap the ⓘ next to any item to see when it was last bought, the last quantity/brand, the last recorded price, and how often you tend to buy it.',
       'Use Export or Share via WhatsApp to send the list as a clean bullet list — it always reflects the real data, not whatever mode you happen to be viewing in.',
-      'Each list on the home screen also has three quick icons: 📤 Share sends the same clean bullet list straight to WhatsApp, 🗄️ Archive tucks it out of the way without deleting it (find it again under Archived Lists in this menu), and 🗑️ Delete removes it — and all its items — for good.',
+      'Each list on the home screen also has four quick icons: 📋 Clone makes a fresh copy of the list (new name ending in "(Copy)", same items, nothing marked bought or assigned yet) and opens it right away — handy for starting a new round of a list you use often; 📤 Share sends the same clean bullet list straight to WhatsApp; 🗄️ Archive tucks it out of the way without deleting it (find it again under Archived Lists in this menu); and 🗑️ Delete removes it — and all its items — for good.',
     ],
   },
   {

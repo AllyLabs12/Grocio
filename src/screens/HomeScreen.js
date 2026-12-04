@@ -5,7 +5,7 @@ import { ThemeToggle } from '../components/ThemeToggle.js';
 import { BurgerMenu } from '../components/BurgerMenu.js';
 import { ListCard } from '../components/ListCard.js';
 
-export function HomeScreen({ nav, householdId, role }) {
+export function HomeScreen({ nav, householdId, user, role }) {
   const [lists, setLists] = useState(null);
 
   const reload = () => fetchLists(householdId).then(setLists).catch(console.error);
@@ -44,7 +44,7 @@ export function HomeScreen({ nav, householdId, role }) {
             <p>No lists yet. Start your first one.</p>
           </div>`}
         ${lists && lists.map(
-          (l) => html`<${ListCard} key=${l.id} list=${l} nav=${nav} onChanged=${reload} />`
+          (l) => html`<${ListCard} key=${l.id} list=${l} nav=${nav} onChanged=${reload} userId=${user.id} />`
         )}
       </div>
       <button class="fab" onClick=${() => nav.push('newList')}>+ New list</button>

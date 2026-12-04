@@ -7,7 +7,7 @@ import { ListCard } from '../components/ListCard.js';
 // screen's own list. A list only ends up here after being archived from
 // its card (see ListCard.js); from here it can be restored back to the
 // home screen or permanently deleted.
-export function ArchivedListsScreen({ nav, householdId }) {
+export function ArchivedListsScreen({ nav, householdId, user }) {
   const [lists, setLists] = useState(null);
 
   const reload = () => fetchArchivedLists(householdId).then(setLists).catch(console.error);
@@ -27,7 +27,7 @@ export function ArchivedListsScreen({ nav, householdId }) {
             <p>No archived lists. Archive a list from its card on the home screen to see it here.</p>
           </div>`}
         ${lists && lists.map(
-          (l) => html`<${ListCard} key=${l.id} list=${l} nav=${nav} onChanged=${reload} archived=${true} />`
+          (l) => html`<${ListCard} key=${l.id} list=${l} nav=${nav} onChanged=${reload} archived=${true} userId=${user.id} />`
         )}
       </div>
     </div>

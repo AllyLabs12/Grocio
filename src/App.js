@@ -210,7 +210,7 @@ export function App() {
   } else if (top.name === 'profile') {
     screen = html`<${ProfileScreen} nav=${nav} user=${user} />`;
   } else if (top.name === 'archivedLists') {
-    screen = html`<${ArchivedListsScreen} nav=${nav} householdId=${householdId} />`;
+    screen = html`<${ArchivedListsScreen} nav=${nav} householdId=${householdId} user=${user} />`;
   } else {
     screen = html`<div class="content"><p>Unknown screen</p></div>`;
   }

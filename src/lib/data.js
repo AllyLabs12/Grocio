@@ -656,6 +656,49 @@ export async function deleteList(id) {
   if (error) throw error;
 }
 
+// Duplicates a list into a brand-new list — its own id, not a reference to
+// the original — with fresh copies of every item, so editing or shopping
+// the clone never touches the source list. Item status resets to 'pending'
+// (a clone starts a new round, so nothing should already be checked off)
+// and, for a group list, assignment resets to Unassigned (last time's
+// "who's bringing what" doesn't carry over to a new round automatically).
+export async function cloneList(list, userId) {
+  const items = await fetchListItems(list.id);
+  const { data: newList, error: listErr } = await supabase
+    .from('lists')
+    .insert({
+      name: `${list.name} (Copy)`,
+      list_type: 'ad_hoc',
+      household_id: list.household_id ?? null,
+      group_id: list.group_id ?? null,
+      created_by: userId,
+      description: list.description ?? null,
+    })
+    .select()
+    .single();
+  if (listErr) throw listErr;
+
+  if (items.length > 0) {
+    const rows = items.map((it) => ({
+      list_id: newList.id,
+      item_id: it.item_id,
+      custom_name: it.custom_name,
+      category_id: it.category_id,
+      brand_id: it.brand_id,
+      custom_brand_name: it.custom_brand_name,
+      quantity: it.quantity,
+      unit: it.unit,
+      note: it.note,
+      status: 'pending',
+      added_by: userId,
+      assigned_to: null,
+    }));
+    const { error: itemsErr } = await supabase.from('list_items').insert(rows);
+    if (itemsErr) throw itemsErr;
+  }
+  return newList;
+}
+
 // Lists no longer ask the user for a type/frequency up front — every list is
 // stored internally as 'ad_hoc' (the schema still supports 'recurring' for a
 // future cycle-based view, just not surfaced in this UI). An optional free

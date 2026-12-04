@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
 import { html } from '../lib/html.js';
-import { archiveList, unarchiveList, deleteList } from '../lib/data.js';
+import { archiveList, unarchiveList, deleteList, cloneList } from '../lib/data.js';
 import { shareListOnWhatsApp } from '../lib/share.js';
 
 // A list's row on the home screen / group detail screen, with a row of
-// quick actions (Share / Archive / Delete, or Restore / Delete once
-// archived) — all of which stop the row's own onClick from also firing
-// and opening the list. `onChanged` is called after any action that
-// changes which lists should still be showing (archive/restore/delete),
-// so the caller can just reload its list.
-export function ListCard({ list, nav, onChanged, archived = false }) {
+// quick actions (Clone / Share / Archive / Delete, or Restore / Delete
+// once archived) — all of which stop the row's own onClick from also
+// firing and opening the list. `onChanged` is called after any action
+// that changes which lists should still be showing (archive/restore/
+// delete/clone), so the caller can just reload its list. `userId` is
+// only needed for Clone, which creates a brand-new list under that user.
+export function ListCard({ list, nav, onChanged, archived = false, userId }) {
   const [busy, setBusy] = useState(false);
 
   const stopRow = (e) => e.stopPropagation();
@@ -36,6 +37,22 @@ export function ListCard({ list, nav, onChanged, archived = false }) {
     if (!window.confirm(`Delete "${list.name}"? This removes all its items and can't be undone.`)) return;
     run(() => deleteList(list.id), 'Could not delete this list');
   };
+  // Clones straight to the new (distinctly id'd) list rather than just
+  // reloading in place, since the point of cloning is usually to start
+  // working on the fresh copy right away.
+  const doClone = async (e) => {
+    stopRow(e);
+    setBusy(true);
+    try {
+      const newList = await cloneList(list, userId);
+      onChanged?.();
+      nav.push('listDetail', { list: newList });
+    } catch (err) {
+      alert(err.message || 'Could not clone this list');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return html`
     <div class="card list-card" onClick=${() => nav.push('listDetail', { list })}>
@@ -45,6 +62,7 @@ export function ListCard({ list, nav, onChanged, archived = false }) {
       </div>
       <div class="list-card-actions" onClick=${stopRow}>
         ${!archived && html`
+          <button class="icon-btn" title="Clone" aria-label="Clone" disabled=${busy} onClick=${doClone}>📋</button>
           <button class="icon-btn" title="Share via WhatsApp" aria-label="Share" disabled=${busy} onClick=${doShare}>📤</button>
           <button class="icon-btn" title="Archive" aria-label="Archive" disabled=${busy} onClick=${doArchive}>🗄️</button>
         `}
