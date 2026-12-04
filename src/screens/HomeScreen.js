@@ -12,6 +12,7 @@ export function HomeScreen({ nav, householdId, role }) {
 
   const menuItems = [
     { label: 'Profile', icon: '👤', onSelect: () => nav.push('profile') },
+    { label: 'Invite Friends & Family', icon: '✉️', onSelect: () => nav.push('invite') },
     { label: 'Household', icon: '🏠', onSelect: () => nav.push('household') },
     { label: 'Groups', icon: '🎉', onSelect: () => nav.push('groups') },
     { label: 'Master List Builder', icon: '⚙️', onSelect: () => nav.push('catalog') },
