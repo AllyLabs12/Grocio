@@ -50,7 +50,12 @@ body { background: var(--bg); color: var(--text); -webkit-tap-highlight-color: t
    image: same look, no extra asset to load, and it themes (dark mode) for
    free. */
 .brand-block { line-height: 1.15; }
-.brand-wordmark { font-size: 52px; font-weight: 800; letter-spacing: 0.2px; color: var(--green); margin: 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+/* h1.brand-wordmark (not just .brand-wordmark) is needed here: ".topbar h1"
+   above has higher CSS specificity than a single class, so a plain
+   ".brand-wordmark { font-size: ... }" rule was silently losing to the
+   topbar's generic 18px — every previous size bump to this rule was
+   actually being ignored, which is why the title looked stuck. */
+h1.brand-wordmark { font-size: 52px; font-weight: 800; letter-spacing: 0.2px; color: var(--green); margin: 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .brand-tagline { font-size: 11px; color: var(--muted); margin-top: 3px; }
 .brand-byline { font-size: 23px; font-weight: 300; color: var(--muted); opacity: 0.8; }
 .back-btn, .icon-btn {
