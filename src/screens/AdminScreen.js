@@ -179,14 +179,22 @@ export function AdminScreen({ nav, user, role }) {
                   ? html`
                     <form onSubmit=${submitCreate}>
                       <label class="hint">Username</label>
-                      <input type="text" required placeholder="Mohammed14" value=${newUser.username}
-                        onInput=${(e) => setNewUser({ ...newUser, username: e.target.value.toLowerCase() })} />
-                      ${!newUser.username && html`<p class="hint-fine" style=${{ marginTop: 4 }}>(Sample User) Mohammed14</p>`}
+                      <div class="field-sample-wrap">
+                        <input type="text" required value=${newUser.username}
+                          onInput=${(e) => setNewUser({ ...newUser, username: e.target.value.toLowerCase() })} />
+                        ${!newUser.username && html`
+                          <span class="field-sample">Mohammed14 <span class="hint-fine">(Sample User)</span></span>
+                        `}
+                      </div>
                       <div style=${{ height: '8px' }} />
                       <label class="hint">Display name</label>
-                      <input type="text" placeholder="Mohammed Hussain" value=${newUser.displayName}
-                        onInput=${(e) => setNewUser({ ...newUser, displayName: e.target.value })} />
-                      ${!newUser.displayName && html`<p class="hint-fine" style=${{ marginTop: 4 }}>(Sample Name) Mohammed Hussain</p>`}
+                      <div class="field-sample-wrap">
+                        <input type="text" value=${newUser.displayName}
+                          onInput=${(e) => setNewUser({ ...newUser, displayName: e.target.value })} />
+                        ${!newUser.displayName && html`
+                          <span class="field-sample">Mohammed Hussain <span class="hint-fine">(Sample Name)</span></span>
+                        `}
+                      </div>
                       <div style=${{ height: '8px' }} />
                       <label class="hint">Email</label>
                       <input type="email" required placeholder="jane@example.com" value=${newUser.email}

@@ -256,13 +256,22 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
    card with a visible edge. */
 .auth-wrap .card { flex: 0 0 auto; width: 100%; max-width: 360px; background: transparent; border: none; padding: 0; }
 .hint { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; }
-/* A small note under a form field naming its placeholder's sample value
-   — e.g. "(Sample Name) Mohammed Hussain" under Display name — shown only
-   while the field is still empty (the caller conditions it on the
-   field's value), so it disappears the moment the person starts typing,
-   same as the placeholder it's paired with. margin: 0 since it's used as
-   a <p>, right under an input that already has its own spacing. */
-.hint-fine { font-size: 11px; color: var(--muted); opacity: 0.75; font-weight: 400; margin: 0; }
+/* A rich "placeholder" that native <input placeholder> can't do — mixed
+   font sizes inside the hint text itself (the sample value at normal
+   size, "(Sample User)"/"(Sample Name)" smaller, right inside the field).
+   The real input has no placeholder of its own; this overlay sits on top
+   of it instead, positioned to line up exactly with the input's own text
+   position, and is only rendered while the field is empty (the caller
+   conditions it on the field's value) — so it disappears the instant the
+   person types, same as a real placeholder would. pointer-events: none
+   so a click still reaches the input underneath rather than the overlay. */
+.field-sample-wrap { position: relative; }
+.field-sample {
+  position: absolute; inset: 0; display: flex; align-items: center;
+  padding: 0 14px; color: var(--muted); font-size: 15px;
+  pointer-events: none; white-space: nowrap; overflow: hidden;
+}
+.hint-fine { font-size: 11px; color: var(--muted); opacity: 0.75; font-weight: 400; margin-left: 4px; }
 .checkbox-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; color: var(--text); cursor: pointer; }
 .checkbox-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); flex-shrink: 0; }
 .toast {

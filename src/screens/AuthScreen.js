@@ -204,25 +204,31 @@ export function AuthScreen() {
         </div>`
       : html`<form class="card" onSubmit=${submitSignUp}>
           <label class="hint">Username</label>
-          <input
-            type="text"
-            required
-            autoComplete="username"
-            placeholder="Mohammed14"
-            value=${suUsername}
-            onInput=${(e) => setSuUsername(e.target.value.toLowerCase())}
-          />
-          ${!suUsername && html`<p class="hint-fine" style=${{ marginTop: 4 }}>(Sample User) Mohammed14</p>`}
+          <div class="field-sample-wrap">
+            <input
+              type="text"
+              required
+              autoComplete="username"
+              value=${suUsername}
+              onInput=${(e) => setSuUsername(e.target.value.toLowerCase())}
+            />
+            ${!suUsername && html`
+              <span class="field-sample">Mohammed14 <span class="hint-fine">(Sample User)</span></span>
+            `}
+          </div>
           <div style=${{ height: '10px' }} />
           <label class="hint">Display name</label>
-          <input
-            type="text"
-            autoComplete="name"
-            placeholder="Mohammed Hussain"
-            value=${suDisplayName}
-            onInput=${(e) => setSuDisplayName(e.target.value)}
-          />
-          ${!suDisplayName && html`<p class="hint-fine" style=${{ marginTop: 4 }}>(Sample Name) Mohammed Hussain</p>`}
+          <div class="field-sample-wrap">
+            <input
+              type="text"
+              autoComplete="name"
+              value=${suDisplayName}
+              onInput=${(e) => setSuDisplayName(e.target.value)}
+            />
+            ${!suDisplayName && html`
+              <span class="field-sample">Mohammed Hussain <span class="hint-fine">(Sample Name)</span></span>
+            `}
+          </div>
           <div style=${{ height: '10px' }} />
           <label class="hint">Email</label>
           <input
