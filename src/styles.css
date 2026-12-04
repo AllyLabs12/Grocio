@@ -256,12 +256,13 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
    card with a visible edge. */
 .auth-wrap .card { flex: 0 0 auto; width: 100%; max-width: 360px; background: transparent; border: none; padding: 0; }
 .hint { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; }
-/* A small inline annotation next to a label, e.g. a form field's
-   placeholder example — "(Sample Name)" next to "Display name" — so it
-   reads as a note about the example, not part of the label itself.
-   Deliberately smaller than .hint and inline (not display:block), so it
-   sits on the same line right after the label text. */
-.hint-fine { font-size: 11px; color: var(--muted); opacity: 0.75; font-weight: 400; }
+/* A small note under a form field naming its placeholder's sample value
+   — e.g. "(Sample Name) Mohammed Hussain" under Display name — shown only
+   while the field is still empty (the caller conditions it on the
+   field's value), so it disappears the moment the person starts typing,
+   same as the placeholder it's paired with. margin: 0 since it's used as
+   a <p>, right under an input that already has its own spacing. */
+.hint-fine { font-size: 11px; color: var(--muted); opacity: 0.75; font-weight: 400; margin: 0; }
 .checkbox-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; color: var(--text); cursor: pointer; }
 .checkbox-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); flex-shrink: 0; }
 .toast {
