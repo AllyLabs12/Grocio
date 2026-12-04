@@ -129,6 +129,32 @@ input[type="text"], input[type="number"], input[type="email"], select {
 .unit-select.control-sm { width: 64px; flex: none; }
 .brand-select-sm.control-sm { flex: 1; min-width: 0; }
 
+/* List Detail: a 3-way View / Edit / Shopping mode switch. */
+.mode-switch { display: flex; gap: 6px; margin-bottom: 10px; }
+.mode-switch button {
+  flex: 1; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--input-bg); color: var(--text); font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.mode-switch button.active { background: var(--green); border-color: var(--green); color: #fff; }
+
+/* View mode: a plain, read-only row — name + details on one line, and a
+   thin, muted comment line underneath only when a note actually exists. */
+.view-row { padding: 9px 2px; border-bottom: 1px solid var(--border); }
+.view-row-top { display: flex; align-items: baseline; gap: 8px; }
+.view-row .item-name { font-weight: 500; font-size: 15px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.view-row.bought .item-name { text-decoration: line-through; color: var(--muted); }
+.view-row-details { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.view-row-checkbox { width: 20px; height: 20px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
+.view-row-note { font-size: 12px; color: var(--muted); font-style: italic; opacity: 0.8; margin-top: 2px; padding-left: 2px; }
+.view-row-bought-at { font-size: 11px; color: var(--muted); opacity: 0.75; margin-top: 2px; padding-left: 2px; }
+
+/* Edit mode: a bulleted list — no checkboxes, every field is an input. */
+.edit-row { display: flex; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); align-items: flex-start; }
+.edit-row-bullet { color: var(--muted); font-size: 18px; line-height: 1; padding-top: 6px; flex-shrink: 0; }
+.edit-row-body { flex: 1; min-width: 0; }
+.edit-row-name { font-weight: 500; font-size: 15px; margin-bottom: 4px; }
+.edit-row-name-input.control-sm { width: 100%; font-weight: 500; font-size: 15px; padding: 6px 8px; }
+
 .qty-row-note { padding-left: 20px; margin-top: 4px; }
 .note-toggle { background: none; border: none; color: var(--muted); font-size: 12px; padding: 2px 0; cursor: pointer; }
 .note-input.control-sm { width: 100%; font-size: 13px; font-style: italic; }

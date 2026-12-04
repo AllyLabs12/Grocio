@@ -7,6 +7,7 @@ import {
   fetchBrandsForItem,
   addBrand,
   upsertItemPreference,
+  toggleBought,
 } from '../lib/data.js';
 import { allowedUnitsFor } from '../lib/units.js';
 
@@ -28,6 +29,10 @@ function groupByCategory(items) {
     }));
 }
 
+// Sharing always goes out as the same clean bullet list regardless of
+// which screen mode (view/edit/shopping) you happened to be in when you
+// hit Share — it reads straight from the underlying item data, not from
+// whatever inputs/checkboxes are currently on screen.
 function buildExportText(listName, description, items) {
   const groups = groupByCategory(items);
   const lines = [`*${listName}*`];
@@ -50,6 +55,12 @@ function buildExportText(listName, description, items) {
   return lines.join('\n').trim();
 }
 
+function formatBoughtAt(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
 export function ListDetailScreen({ nav, list }) {
   // Household-scoped list: householdId is set and item preferences ("last
   // used" qty/unit/brand) are tracked per household. Group-scoped list:
@@ -61,6 +72,16 @@ export function ListDetailScreen({ nav, list }) {
   const [showExport, setShowExport] = useState(false);
   const [toast, setToast] = useState('');
   const [openNotes, setOpenNotes] = useState(() => new Set());
+  // Three mutually exclusive modes:
+  //  - 'view': read-only simple list (the default) — all details shown as
+  //    plain text, no checkboxes, no inputs.
+  //  - 'edit': a bulleted list where every field (qty/unit/brand/note, and
+  //    the name itself for custom items) is editable, plus add/remove —
+  //    but never checkboxes.
+  //  - 'shopping': the view-mode layout plus checkboxes, for actually
+  //    working through the list in-store; checking one off records when
+  //    (bought_at), for a future usage report. Nothing is editable here.
+  const [mode, setMode] = useState('view');
   const toastTimer = useRef(null);
 
   const reload = () => fetchListItems(list.id).then(setItems).catch(console.error);
@@ -88,6 +109,19 @@ export function ListDetailScreen({ nav, list }) {
           lastBrandId: patch.brand_id ?? row.brand_id,
         });
       }
+    } catch (err) {
+      console.error(err);
+      flashToast('Could not save — reverting');
+      reload();
+    }
+  };
+
+  const toggleRowBought = async (row) => {
+    const nextStatus = row.status === 'bought' ? 'pending' : 'bought';
+    const nextBoughtAt = nextStatus === 'bought' ? new Date().toISOString() : null;
+    setItems((prev) => prev.map((r) => (r.id === row.id ? { ...r, status: nextStatus, bought_at: nextBoughtAt } : r)));
+    try {
+      await toggleBought(row.id, row.status);
     } catch (err) {
       console.error(err);
       flashToast('Could not save — reverting');
@@ -130,6 +164,18 @@ export function ListDetailScreen({ nav, list }) {
     setOpenNotes((prev) => new Set(prev).add(rowId));
   };
 
+  const onCustomNameBlur = async (row) => {
+    const trimmed = (row.custom_name || '').trim();
+    if (!trimmed) return; // don't let it be blanked out
+    try {
+      await updateListItem(row.id, { custom_name: trimmed });
+      flashToast('Saved');
+    } catch (err) {
+      console.error(err);
+      flashToast('Could not save');
+    }
+  };
+
   const onBrandChange = async (row, value) => {
     if (value === '__add__') {
       const name = window.prompt('Brand name:');
@@ -148,6 +194,96 @@ export function ListDetailScreen({ nav, list }) {
     window.open(url, '_blank');
   };
 
+  const renderDetails = (row) => {
+    const brand = row.brands?.name || row.custom_brand_name;
+    const qty = [row.quantity, row.unit].filter(Boolean).join(' ');
+    return [qty, brand].filter(Boolean).join(' · ');
+  };
+
+  const renderViewRow = (row) => {
+    const name = row.items?.name || row.custom_name;
+    const note = row.note && row.note.trim();
+    const details = renderDetails(row);
+    return html`
+      <div class=${`view-row ${row.status === 'bought' ? 'bought' : ''}`} key=${row.id}>
+        <div class="view-row-top">
+          ${mode === 'shopping' &&
+            html`<input
+              type="checkbox"
+              class="view-row-checkbox"
+              checked=${row.status === 'bought'}
+              onChange=${() => toggleRowBought(row)}
+            />`}
+          <span class="item-name">${name}</span>
+          ${details && html`<span class="view-row-details">${details}</span>`}
+        </div>
+        ${note && html`<div class="view-row-note">${note}</div>`}
+        ${mode === 'shopping' && row.status === 'bought' && row.bought_at &&
+          html`<div class="view-row-bought-at">Bought ${formatBoughtAt(row.bought_at)}</div>`}
+      </div>
+    `;
+  };
+
+  const renderEditRow = (row) => {
+    const brands = row.item_id ? brandCache[row.item_id] : null;
+    const unitOptions = allowedUnitsFor(row.items, row.categories);
+    const noteOpen = openNotes.has(row.id) || !!(row.note && row.note.trim());
+    const isCustom = !row.item_id;
+    return html`
+      <div class="edit-row" key=${row.id}>
+        <span class="edit-row-bullet">•</span>
+        <div class="edit-row-body">
+          ${isCustom
+            ? html`<input
+                class="edit-row-name-input control-sm"
+                type="text"
+                value=${row.custom_name ?? ''}
+                onInput=${(e) => setItems((prev) => prev.map((r) => (r.id === row.id ? { ...r, custom_name: e.target.value } : r)))}
+                onBlur=${() => onCustomNameBlur(row)}
+              />`
+            : html`<div class="edit-row-name">${row.items?.name}</div>`}
+          <div class="qty-row-controls" style=${{ paddingLeft: 0 }}>
+            <input
+              class="qty-input control-sm"
+              type="number"
+              placeholder="qty"
+              value=${row.quantity ?? ''}
+              onInput=${(e) => patchRow(row, { quantity: e.target.value === '' ? null : Number(e.target.value) })}
+            />
+            <select class="unit-select control-sm" value=${row.unit ?? ''} onChange=${(e) => patchRow(row, { unit: e.target.value || null })}>
+              <option value="">—</option>
+              ${unitOptions.map((u) => html`<option value=${u} key=${u}>${u}</option>`)}
+            </select>
+            ${row.item_id &&
+              html`<select
+                class="brand-select-sm control-sm"
+                onFocus=${() => loadBrands(row)}
+                value=${row.brand_id ?? ''}
+                onChange=${(e) => onBrandChange(row, e.target.value)}
+              >
+                <option value="">No brand</option>
+                ${(brands || []).map((b) => html`<option value=${b.id} key=${b.id}>${b.name}</option>`)}
+                <option value="__add__">+ Add brand…</option>
+              </select>`}
+            <button class="icon-btn" onClick=${() => removeRow(row)}>✕</button>
+          </div>
+          <div class="qty-row-note" style=${{ paddingLeft: 0 }}>
+            ${noteOpen
+              ? html`<input
+                  class="note-input control-sm"
+                  type="text"
+                  placeholder="Add a note…"
+                  value=${row.note ?? ''}
+                  onInput=${(e) => onNoteInput(row, e.target.value)}
+                  onBlur=${() => onNoteBlur(row)}
+                />`
+              : html`<button class="note-toggle" onClick=${() => openNoteEditor(row.id)}>+ note</button>`}
+          </div>
+        </div>
+      </div>
+    `;
+  };
+
   return html`
     <div class="app-shell">
       <div class="topbar">
@@ -156,6 +292,16 @@ export function ListDetailScreen({ nav, list }) {
       </div>
       <div class="content">
         ${list.description && html`<p class="hint" style=${{ marginTop: 0 }}>${list.description}</p>`}
+
+        <div class="mode-switch">
+          <button class=${mode === 'edit' ? 'active' : ''} onClick=${() => setMode((m) => (m === 'edit' ? 'view' : 'edit'))}>
+            ✏️ Edit
+          </button>
+          <button class=${mode === 'shopping' ? 'active' : ''} onClick=${() => setMode((m) => (m === 'shopping' ? 'view' : 'shopping'))}>
+            🛒 Shopping
+          </button>
+        </div>
+
         ${items === null && html`<p>Loading…</p>`}
         ${items && items.length === 0 &&
           html`<div class="empty-state">
@@ -169,69 +315,15 @@ export function ListDetailScreen({ nav, list }) {
               <div class="hint" style=${{ margin: '14px 0 4px', fontWeight: 700, color: 'var(--green-dark)' }}>
                 ${g.name}
               </div>
-              ${g.items.map((row) => {
-                const name = row.items?.name || row.custom_name;
-                const brands = row.item_id ? brandCache[row.item_id] : null;
-                const unitOptions = allowedUnitsFor(row.items, row.categories);
-                const noteOpen = openNotes.has(row.id) || !!(row.note && row.note.trim());
-                return html`
-                  <div class=${`qty-row ${row.status === 'bought' ? 'bought' : ''}`} key=${row.id}>
-                    <div class="qty-row-top">
-                      <input
-                        type="checkbox"
-                        class="item-checkbox"
-                        checked=${row.status === 'bought'}
-                        onChange=${() => patchRow(row, { status: row.status === 'bought' ? 'pending' : 'bought' })}
-                      />
-                      <span class="item-name">${name}</span>
-                      <button class="icon-btn" onClick=${() => removeRow(row)}>✕</button>
-                    </div>
-                    <div class="qty-row-controls">
-                      <input
-                        class="qty-input control-sm"
-                        type="number"
-                        placeholder="qty"
-                        value=${row.quantity ?? ''}
-                        onInput=${(e) => patchRow(row, { quantity: e.target.value === '' ? null : Number(e.target.value) })}
-                      />
-                      <select class="unit-select control-sm" value=${row.unit ?? ''} onChange=${(e) => patchRow(row, { unit: e.target.value || null })}>
-                        <option value="">—</option>
-                        ${unitOptions.map((u) => html`<option value=${u} key=${u}>${u}</option>`)}
-                      </select>
-                      ${row.item_id &&
-                        html`<select
-                          class="brand-select-sm control-sm"
-                          onFocus=${() => loadBrands(row)}
-                          value=${row.brand_id ?? ''}
-                          onChange=${(e) => onBrandChange(row, e.target.value)}
-                        >
-                          <option value="">No brand</option>
-                          ${(brands || []).map((b) => html`<option value=${b.id} key=${b.id}>${b.name}</option>`)}
-                          <option value="__add__">+ Add brand…</option>
-                        </select>`}
-                    </div>
-                    <div class="qty-row-note">
-                      ${noteOpen
-                        ? html`<input
-                            class="note-input control-sm"
-                            type="text"
-                            placeholder="Add a note…"
-                            value=${row.note ?? ''}
-                            onInput=${(e) => onNoteInput(row, e.target.value)}
-                            onBlur=${() => onNoteBlur(row)}
-                          />`
-                        : html`<button class="note-toggle" onClick=${() => openNoteEditor(row.id)}>+ note</button>`}
-                    </div>
-                  </div>
-                `;
-              })}
+              ${g.items.map((row) => (mode === 'edit' ? renderEditRow(row) : renderViewRow(row)))}
             </div>
           `
         )}
 
-        <button class="btn btn-secondary" style=${{ marginTop: '16px' }} onClick=${() => nav.push('addItems', { list })}>
-          + Add more items
-        </button>
+        ${mode === 'edit' &&
+          html`<button class="btn btn-secondary" style=${{ marginTop: '16px' }} onClick=${() => nav.push('addItems', { list })}>
+            + Add more items
+          </button>`}
 
         <div class="btn-row">
           <button class="btn btn-secondary" onClick=${() => setShowExport((v) => !v)}>

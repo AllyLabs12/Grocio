@@ -594,7 +594,7 @@ export async function fetchListItems(listId) {
     .from('list_items')
     .select(
       `id, list_id, item_id, custom_name, category_id, brand_id, custom_brand_name,
-       quantity, unit, note, status,
+       quantity, unit, note, status, bought_at,
        items(name, default_unit, allowed_units),
        categories(name, sort_order, default_allowed_units),
        brands(name)`
@@ -635,8 +635,16 @@ export async function deleteListItem(id) {
   if (error) throw error;
 }
 
+// Checking an item off records when, so a future monthly report can look
+// at "item X was bought on these dates" — see migration
+// 20261204040000's bought_at column. Unchecking clears it back to null
+// rather than keeping the old timestamp around as stale/misleading.
 export async function toggleBought(id, currentStatus) {
-  return updateListItem(id, { status: currentStatus === 'bought' ? 'pending' : 'bought' });
+  const nextStatus = currentStatus === 'bought' ? 'pending' : 'bought';
+  return updateListItem(id, {
+    status: nextStatus,
+    bought_at: nextStatus === 'bought' ? new Date().toISOString() : null,
+  });
 }
 
 // ---------- Item preferences (remember last qty/unit/brand) ----------
