@@ -1,4 +1,4 @@
-const CACHE = 'grocio-shell-v3';
+const CACHE = 'grocio-shell-v4';
 const SHELL = [
   '/',
   '/index.html',
@@ -23,9 +23,17 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first for Supabase API calls (never serve stale grocery data offline-silently),
-// cache-first for the app shell so it loads instantly and works offline.
+// Network-first for Supabase API calls (never serve stale grocery data
+// offline-silently) and for the app shell itself. The shell used to be
+// cache-first, which meant a deployed change only ever reached an open tab
+// once the CACHE name above was manually bumped — easy to forget, and the
+// visible symptom was exactly "refreshing doesn't pick up the change".
+// Network-first fixes that: online, a refresh always gets the latest
+// deployed file; the cache is only a fallback for offline use, and it's
+// kept current by writing every successful network response into it as it
+// comes back, not just at install time.
 self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.hostname.endsWith('supabase.co') || url.hostname.endsWith('esm.sh')) {
     event.respondWith(
@@ -34,6 +42,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((response) => {
+        const copy = response.clone();
+        caches.open(CACHE).then((cache) => cache.put(event.request, copy)).catch(() => {});
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
