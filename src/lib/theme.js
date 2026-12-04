@@ -7,12 +7,12 @@
 const KEY = 'grocio-theme';
 
 export function getInitialTheme() {
+  // The user's last explicit choice always wins. With no saved choice yet,
+  // default to the off-white light theme rather than following the
+  // device/OS color-scheme setting.
   try {
     const saved = localStorage.getItem(KEY);
     if (saved === 'light' || saved === 'dark') return saved;
-  } catch {}
-  try {
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
   } catch {}
   return 'light';
 }

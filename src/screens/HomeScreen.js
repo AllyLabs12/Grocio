@@ -13,7 +13,7 @@ export function HomeScreen({ nav, householdId }) {
   return html`
     <div class="app-shell">
       <div class="topbar">
-        <h1 style=${{ flex: 1, margin: 0 }}><img class="brand-logo" src="/assets/grocio-wordmark.png" alt="Grocio" /></h1>
+        <h1 class="brand-wordmark" style=${{ flex: 1, margin: 0 }}>Grocio</h1>
         <button class="icon-btn" title="Household" onClick=${() => nav.push('household')}><${IconHouseHeart} /></button>
         <button class="icon-btn" title="Groups" onClick=${() => nav.push('groups')}>🎉</button>
         <button class="icon-btn" title="Master List Builder" onClick=${() => nav.push('catalog')}><${IconGear} /></button>

@@ -43,8 +43,7 @@ body { background: var(--bg); color: var(--text); -webkit-tap-highlight-color: t
 }
 .topbar h1 { font-size: 18px; margin: 0; flex: 1; }
 .topbar .brand { font-weight: 700; color: var(--green); }
-.brand-logo { height: 26px; width: auto; display: block; }
-[data-theme="dark"] .brand-logo { filter: brightness(1.8) saturate(1.1); }
+.brand-wordmark { font-size: 20px; font-weight: 800; letter-spacing: 0.2px; color: #325C82; }
 .back-btn, .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
   border: none; background: transparent; font-size: 20px; cursor: pointer; padding: 6px; color: var(--text);
@@ -119,9 +118,35 @@ input[type="text"], input[type="number"], input[type="email"], select {
 
 .export-sheet { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
 
-.auth-wrap { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 100vh; padding: 24px; gap: 14px; background: var(--bg); color: var(--text); }
-.auth-wrap .hero { text-align: center; margin-bottom: 8px; }
-.auth-wrap .hero img { width: 100%; max-width: 360px; height: auto; border-radius: 16px; box-shadow: 0 8px 24px var(--shadow); }
+/* The sign-in screen always uses the light/off-white theme, regardless of
+   the app's dark-mode setting — these scoped custom properties override
+   the dark-theme values set on <html> for everything inside .auth-wrap. */
+.auth-wrap {
+  --bg: #faf9f5;
+  --card: #ffffff;
+  --input-bg: #ffffff;
+  --text: #1a1a1a;
+  --muted: #6b7280;
+  --border: #e5e7eb;
+  --danger: #c0392b;
+  --shadow: rgba(0, 0, 0, 0.2);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: 16px;
+  gap: 10px;
+  background: var(--bg);
+  color: var(--text);
+}
+.auth-wrap .hero { flex: 1 1 auto; min-height: 0; display: flex; align-items: flex-end; justify-content: center; text-align: center; margin-bottom: 4px; }
+.auth-wrap .hero img { max-width: 360px; width: 100%; max-height: 34vh; height: auto; object-fit: contain; border-radius: 16px; box-shadow: 0 8px 24px var(--shadow); }
+.auth-wrap .card { flex: 0 1 auto; width: 100%; max-width: 360px; overflow-y: auto; max-height: 56vh; }
 .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
 .checkbox-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; color: var(--text); cursor: pointer; }
 .checkbox-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); flex-shrink: 0; }

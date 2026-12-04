@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { html } from '../lib/html.js';
 import { sendMagicLink, verifyEmailCode } from '../lib/data.js';
-import { ThemeToggle } from '../components/ThemeToggle.js';
 import { getRememberMe, setRememberMe } from '../lib/rememberMe.js';
 
 export function AuthScreen() {
@@ -52,7 +51,6 @@ export function AuthScreen() {
 
   return html`
     <div class="auth-wrap">
-      <div style=${{ position: 'absolute', top: 16, right: 16 }}><${ThemeToggle} /></div>
       <div class="hero">
         <img src="/assets/grocio-hero.jpg" alt="Grocio — Your Groceries & Shopping companion, by Shoppe5.com" />
       </div>
