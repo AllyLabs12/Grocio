@@ -10,6 +10,7 @@ import {
   toggleBought,
   fetchItemHistory,
   fetchGroupMembers,
+  updateList,
 } from '../lib/data.js';
 import { allowedUnitsFor } from '../lib/units.js';
 import { buildExportText } from '../lib/share.js';
@@ -115,6 +116,12 @@ export function ListDetailScreen({ nav, list }) {
   // no single household to attribute "usual" quantities to.
   const householdId = list.household_id ?? null;
   const groupId = list.group_id ?? null;
+  // Tracked locally (rather than read straight off the `list` prop every
+  // render) so a rename/description edit shows up immediately here without
+  // waiting for the home screen to reload and hand down a fresh `list`.
+  const [name, setName] = useState(list.name);
+  const [description, setDescription] = useState(list.description || '');
+  const [editingName, setEditingName] = useState(false);
   const [items, setItems] = useState(null);
   const [brandCache, setBrandCache] = useState({});
   const [showExport, setShowExport] = useState(false);
@@ -285,9 +292,36 @@ export function ListDetailScreen({ nav, list }) {
   };
 
   const shareOnWhatsApp = () => {
-    const text = buildExportText(list.name, list.description, items || []);
+    const text = buildExportText(name, description, items || []);
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(url, '_blank');
+  };
+
+  const [nameDraft, setNameDraft] = useState(name);
+  const [descriptionDraft, setDescriptionDraft] = useState(description);
+  const startEditingName = () => {
+    setNameDraft(name);
+    setDescriptionDraft(description);
+    setEditingName(true);
+  };
+  const cancelEditingName = () => setEditingName(false);
+  const saveEditingName = async () => {
+    const trimmedName = nameDraft.trim();
+    if (!trimmedName) return; // a list always needs a name
+    const trimmedDescription = descriptionDraft.trim();
+    if (trimmedName === name && trimmedDescription === description) {
+      setEditingName(false);
+      return;
+    }
+    try {
+      await updateList(list.id, { name: trimmedName, description: trimmedDescription || null });
+      setName(trimmedName);
+      setDescription(trimmedDescription);
+      setEditingName(false);
+      flashToast('Saved');
+    } catch (err) {
+      alert(err.message || 'Could not save those changes');
+    }
   };
 
   const renderDetails = (row) => {
@@ -411,10 +445,35 @@ export function ListDetailScreen({ nav, list }) {
     <div class="app-shell">
       <div class="topbar">
         <button class="back-btn" onClick=${() => nav.pop()}>←</button>
-        <h1>${list.name}</h1>
+        <h1 style=${{ flex: 1 }}>${editingName ? 'Rename list' : name}</h1>
+        ${!editingName && html`
+          <button class="icon-btn" title="Rename list" aria-label="Rename list" onClick=${startEditingName}>✏️</button>
+        `}
       </div>
       <div class="content">
-        ${list.description && html`<p class="hint" style=${{ marginTop: 0 }}>${list.description}</p>`}
+        ${editingName
+          ? html`
+            <div class="card" style=${{ marginBottom: 12 }}>
+              <input
+                type="text"
+                value=${nameDraft}
+                onInput=${(e) => setNameDraft(e.target.value)}
+                placeholder="List name"
+              />
+              <input
+                type="text"
+                value=${descriptionDraft}
+                onInput=${(e) => setDescriptionDraft(e.target.value)}
+                placeholder="Description (optional)"
+                style=${{ marginTop: 8 }}
+              />
+              <div class="btn-row" style=${{ marginTop: 10 }}>
+                <button class="btn btn-primary" onClick=${saveEditingName} disabled=${!nameDraft.trim()}>Save</button>
+                <button class="btn btn-secondary" onClick=${cancelEditingName}>Cancel</button>
+              </div>
+            </div>
+          `
+          : description && html`<p class="hint" style=${{ marginTop: 0 }}>${description}</p>`}
 
         <div class="mode-switch">
           <button class=${mode === 'edit' ? 'active' : ''} onClick=${() => setMode((m) => (m === 'edit' ? 'view' : 'edit'))}>
@@ -467,7 +526,7 @@ export function ListDetailScreen({ nav, list }) {
 
         ${showExport &&
           html`<div class="export-sheet" style=${{ marginTop: '12px' }}>
-            ${buildExportText(list.name, list.description, items || [])}
+            ${buildExportText(name, description, items || [])}
           </div>`}
       </div>
       ${toast && html`<div class="toast">${toast}</div>`}

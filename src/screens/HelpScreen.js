@@ -17,6 +17,7 @@ const HELP_SECTIONS = [
     title: 'Lists',
     body: [
       'Tap "+ New list" on the home screen, give it a name and an optional description, then add items either by browsing categories or searching.',
+      'Tap the ✏️ next to a list\'s name (inside the list, at the top) to rename it or change its description at any time.',
       'Each list has three modes, switched with the buttons at the top: View (the default) is a plain read-only list; Edit lets you change quantity, unit, brand and notes, add more items, or remove a row; Shopping adds a checkbox per item so you can tick things off as you buy them.',
       'Tap the ⓘ next to any item to see when it was last bought, the last quantity/brand, the last recorded price, and how often you tend to buy it.',
       'Use Export or Share via WhatsApp to send the list as a clean bullet list — it always reflects the real data, not whatever mode you happen to be viewing in.',

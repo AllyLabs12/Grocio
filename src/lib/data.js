@@ -639,6 +639,16 @@ export async function fetchArchivedLists(householdId) {
   return data;
 }
 
+// Renames a list, or changes its description — the only two fields a
+// list's own creator/household/group ever edits after it's made (the
+// Master List Builder owns item/category naming; this is just the list
+// itself). `patch` is whatever subset of { name, description } changed.
+export async function updateList(id, patch) {
+  const { data, error } = await supabase.from('lists').update(patch).eq('id', id).select().single();
+  if (error) throw error;
+  return data;
+}
+
 export async function archiveList(id) {
   const { error } = await supabase.from('lists').update({ status: 'archived' }).eq('id', id);
   if (error) throw error;
