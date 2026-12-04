@@ -101,8 +101,7 @@ input[type="text"], input[type="number"], input[type="email"], select {
 .qty-row { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .qty-row-top { display: flex; align-items: center; gap: 10px; }
 .qty-row .item-name { flex: 1; font-weight: 500; font-size: 15px; min-width: 0; overflow-wrap: anywhere; }
-.qty-row .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--border); cursor: pointer; flex-shrink: 0; }
-.qty-row.bought .status-dot { background: var(--green); }
+.qty-row .item-checkbox { width: 20px; height: 20px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; }
 .qty-row.bought .item-name { text-decoration: line-through; color: var(--muted); }
 .qty-row-top .icon-btn { padding: 4px; font-size: 15px; color: var(--muted); }
 

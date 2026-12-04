@@ -20,7 +20,12 @@ function groupByCategory(items) {
   }
   return Array.from(groups.entries())
     .sort((a, b) => a[1].sort - b[1].sort)
-    .map(([name, v]) => ({ name, items: v.items }));
+    .map(([name, v]) => ({
+      name,
+      // Checked-off items sink to the bottom of their category instead of
+      // staying put — a stable sort keeps everything else in place.
+      items: [...v.items].sort((a, b) => (a.status === 'bought' ? 1 : 0) - (b.status === 'bought' ? 1 : 0)),
+    }));
 }
 
 function buildExportText(listName, description, items) {
@@ -172,10 +177,12 @@ export function ListDetailScreen({ nav, list }) {
                 return html`
                   <div class=${`qty-row ${row.status === 'bought' ? 'bought' : ''}`} key=${row.id}>
                     <div class="qty-row-top">
-                      <span
-                        class="status-dot"
-                        onClick=${() => patchRow(row, { status: row.status === 'bought' ? 'pending' : 'bought' })}
-                      ></span>
+                      <input
+                        type="checkbox"
+                        class="item-checkbox"
+                        checked=${row.status === 'bought'}
+                        onChange=${() => patchRow(row, { status: row.status === 'bought' ? 'pending' : 'bought' })}
+                      />
                       <span class="item-name">${name}</span>
                       <button class="icon-btn" onClick=${() => removeRow(row)}>✕</button>
                     </div>
