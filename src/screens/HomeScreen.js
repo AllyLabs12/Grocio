@@ -41,7 +41,9 @@ export function HomeScreen({ nav, householdId, user, role }) {
         ${lists && lists.length === 0 &&
           html`<div class="empty-state">
             <div class="big">🧺</div>
-            <p>No lists yet. Start your first one.</p>
+            <p class="empty-state-title">Welcome to Grocio 👋</p>
+            <p>No lists yet — let's fix that. Tap <strong>+ New list</strong> below to create your first shared shopping list, then add items from the catalog or type in your own.</p>
+            <p>New to Grocio? Check <a onClick=${() => nav.push('help')}>Help &amp; How-To</a> in the menu for a quick walkthrough of everything it can do.</p>
           </div>`}
         ${lists && lists.map(
           (l) => html`<${ListCard} key=${l.id} list=${l} nav=${nav} onChanged=${reload} userId=${user.id} />`

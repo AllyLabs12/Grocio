@@ -208,6 +208,9 @@ input[type="text"], input[type="number"], input[type="email"], input[type="passw
 
 .empty-state { text-align: center; color: var(--muted); padding: 60px 20px; }
 .empty-state .big { font-size: 40px; margin-bottom: 12px; }
+.empty-state-title { font-size: 18px; font-weight: 600; color: var(--text); margin: 0 0 10px; }
+.empty-state p { max-width: 360px; margin-left: auto; margin-right: auto; }
+.empty-state a { color: var(--green); cursor: pointer; text-decoration: underline; }
 
 .export-sheet { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
 
