@@ -38,16 +38,41 @@ export function App() {
     }
   }, [session?.user?.id, retryTick]);
 
+  // Keep the phone's hardware/gesture back button (and the browser's own
+  // back button) in sync with our in-app screen stack. Without this, the
+  // stack only exists in React state — the browser has no history entries
+  // for it, so the very first back press exits the PWA / returns to
+  // whatever site or home screen was open before it, instead of unwinding
+  // one in-app screen at a time. Every push() now also pushes a real
+  // history entry; popstate (fired by back, from any source) pops our
+  // stack by one. Once the stack is back down to the root screen, there
+  // are no more of our entries left, so the next back press falls through
+  // to normal browser/OS behavior — which is exactly what should happen.
+  useEffect(() => {
+    window.history.replaceState({ grocio: true }, '');
+    const onPopState = () => {
+      setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   const push = useCallback((name, params = {}) => {
+    window.history.pushState({ grocio: true }, '');
     setStack((s) => [...s, { name, params }]);
   }, []);
   const pop = useCallback(() => {
-    setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+    // Drive the actual state change through the popstate listener above,
+    // so an in-app back button and the hardware back button behave
+    // identically.
+    window.history.back();
   }, []);
   // Replaces just the top of the stack (e.g. NewList -> AddItems -> ListDetail
   // as one flow), rather than wiping the whole history — otherwise "back"
-  // from the finished list would have nowhere left to go.
+  // from the finished list would have nowhere left to go. Uses
+  // replaceState (not pushState) so it doesn't add an extra back-press.
   const replace = useCallback((name, params = {}) => {
+    window.history.replaceState({ grocio: true }, '');
     setStack((s) => [...s.slice(0, -1), { name, params }]);
   }, []);
 
