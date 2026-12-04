@@ -208,7 +208,7 @@ export function AuthScreen() {
             type="text"
             required
             autoComplete="username"
-            placeholder="jane_doe"
+            placeholder="Mohammed14"
             value=${suUsername}
             onInput=${(e) => setSuUsername(e.target.value.toLowerCase())}
           />
@@ -217,7 +217,7 @@ export function AuthScreen() {
           <input
             type="text"
             autoComplete="name"
-            placeholder="Jane"
+            placeholder="Mohammed Hussain"
             value=${suDisplayName}
             onInput=${(e) => setSuDisplayName(e.target.value)}
           />
