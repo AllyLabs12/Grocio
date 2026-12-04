@@ -25,8 +25,9 @@ src/
     supabaseClient.js   Supabase client (publishable anon key — safe client-side, RLS enforces access)
     data.js             all data-access functions (auth, lists, items, categories, brands, preferences)
   screens/
-    AuthScreen.js        username+password sign in/up; email OTP/link for password reset only
+    AuthScreen.js        email-address (username fallback) sign in/up; email OTP/link for password reset only; also exports RecoveryScreen (set-new-password screen shown on a PASSWORD_RECOVERY auth event)
     AdminScreen.js        admin/moderator portal: join-request approvals, user management
+    ProfileScreen.js       name, contact number + country code, country, currency, change password
     HomeScreen.js         list of the household's lists
     NewListScreen.js      name a list, pick recurring/ad-hoc
     AddItemsScreen.js     browse by category OR search, multi-select checkboxes, add custom items
@@ -76,7 +77,6 @@ The Supabase URL and **publishable (anon)** key are inlined in `src/lib/supabase
 
 ### Manual Supabase Dashboard steps outstanding
 
-- **Reset Password email template needs `{{ .Token }}`.** The "Forgot password?" flow shows a 6-digit code field alongside the recovery link, for the same reason the old magic-link sign-in did (tapping a link from an email app often opens it in that app's own in-app browser, a separate session context from wherever Grocio is actually used). That code only reaches the inbox once Authentication → Email Templates → **Reset Password** includes `{{ .Token }}` (e.g. `Your code: {{ .Token }}` — keep the existing reset-link button too, the email can carry both).
 - **Leaked password protection is off** (flagged by Supabase's security advisor, now that password auth is live) — worth turning on under Authentication → Policies / Password settings, so Supabase can reject passwords found in known breach lists at signup/reset.
 
 ## Deploying to grocio.shoppe5.com

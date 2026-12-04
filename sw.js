@@ -1,4 +1,4 @@
-const CACHE = 'grocio-shell-v2';
+const CACHE = 'grocio-shell-v3';
 const SHELL = [
   '/',
   '/index.html',

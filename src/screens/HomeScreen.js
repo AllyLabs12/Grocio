@@ -11,6 +11,7 @@ export function HomeScreen({ nav, householdId, role }) {
   useEffect(() => { reload(); }, [householdId]);
 
   const menuItems = [
+    { label: 'Profile', icon: '👤', onSelect: () => nav.push('profile') },
     { label: 'Household', icon: '🏠', onSelect: () => nav.push('household') },
     { label: 'Groups', icon: '🎉', onSelect: () => nav.push('groups') },
     { label: 'Master List Builder', icon: '⚙️', onSelect: () => nav.push('catalog') },

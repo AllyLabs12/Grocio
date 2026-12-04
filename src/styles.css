@@ -87,7 +87,7 @@ body { background: var(--bg); color: var(--text); -webkit-tap-highlight-color: t
 .list-card .meta { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--badge-bg); color: var(--badge-text); font-weight: 600; }
 
-input[type="text"], input[type="number"], input[type="email"], select {
+input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="tel"], select {
   width: 100%; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border);
   font-size: 15px; background: var(--input-bg); color: var(--text);
 }
@@ -211,10 +211,16 @@ input[type="text"], input[type="number"], input[type="email"], select {
    transparent, so it should read as part of the page rather than a card
    floating on it. */
 .auth-wrap .hero img { max-width: 360px; width: 100%; max-height: 36vh; height: auto; object-fit: contain; display: block; margin: 0 auto; }
-/* ...and the login card centered in whatever space is left below it. */
-.auth-body { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.auth-wrap .card { flex: 0 1 auto; width: 100%; max-width: 360px; overflow-y: auto; max-height: 56vh; }
-.hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
+/* ...and the login card sitting close under it — flex-start with a small
+   fixed gap, not centered in the full remaining height, so the two don't
+   drift apart into separate-looking blocks on a tall/desktop viewport.
+   Any real leftover space collects below the card instead. */
+.auth-body { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 18px; overflow-y: auto; }
+/* No border/background-of-its-own here on purpose — same reasoning as the
+   hero image: it should read as part of the page, not a separate white
+   card with a visible edge. */
+.auth-wrap .card { flex: 0 0 auto; width: 100%; max-width: 360px; background: transparent; border: none; padding: 0; }
+.hint { display: block; color: var(--muted); font-size: 13px; margin-top: 6px; }
 .checkbox-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; color: var(--text); cursor: pointer; }
 .checkbox-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); flex-shrink: 0; }
 .toast {
