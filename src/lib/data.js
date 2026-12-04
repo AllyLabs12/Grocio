@@ -702,6 +702,87 @@ export async function toggleBought(id, currentStatus) {
   });
 }
 
+// Purchase history for the little ⓘ info popover on a list row (View and
+// Shopping modes only — see ListDetailScreen.js). For a catalog item, this
+// looks across every list_items row for that item_id that RLS lets the
+// current user see at all — which in practice means every list in their
+// own households/groups, not just the one list they're looking at — so
+// "last bought" and "purchase frequency" reflect the item's real history,
+// not just this one list. A custom (non-catalog) item has no item_id to
+// match on, so it falls back to matching the same custom_name within the
+// same household/group as this list; still best-effort, since two
+// different custom items with the same typed name aren't provably the
+// same product.
+export async function fetchItemHistory({ itemId, customName, householdId, groupId }) {
+  const baseColumns = 'quantity, unit, bought_at, brand_id, custom_brand_name, brands(name)';
+  let query;
+
+  if (itemId) {
+    query = supabase
+      .from('list_items')
+      .select(baseColumns)
+      .eq('item_id', itemId);
+  } else if (customName && householdId) {
+    query = supabase
+      .from('list_items')
+      .select(`${baseColumns}, lists!inner(household_id)`)
+      .is('item_id', null)
+      .ilike('custom_name', customName)
+      .eq('lists.household_id', householdId);
+  } else if (customName && groupId) {
+    query = supabase
+      .from('list_items')
+      .select(`${baseColumns}, lists!inner(group_id)`)
+      .is('item_id', null)
+      .ilike('custom_name', customName)
+      .eq('lists.group_id', groupId);
+  } else {
+    return null;
+  }
+
+  const { data, error } = await query
+    .eq('status', 'bought')
+    .not('bought_at', 'is', null)
+    .order('bought_at', { ascending: false })
+    .limit(50);
+  if (error) throw error;
+
+  const result = {
+    timesBought: data ? data.length : 0,
+    lastBoughtAt: null,
+    lastQuantity: null,
+    lastUnit: null,
+    lastBrand: null,
+    avgDaysBetween: null,
+    lastPrice: null,
+  };
+  if (!data || data.length === 0) return result;
+
+  const last = data[0];
+  result.lastBoughtAt = last.bought_at;
+  result.lastQuantity = last.quantity;
+  result.lastUnit = last.unit;
+  result.lastBrand = last.brands?.name || last.custom_brand_name || null;
+  if (data.length > 1) {
+    const oldest = new Date(data[data.length - 1].bought_at).getTime();
+    const newest = new Date(data[0].bought_at).getTime();
+    const days = (newest - oldest) / 86400000;
+    result.avgDaysBetween = days > 0 ? Math.round(days / (data.length - 1)) : null;
+  }
+
+  if (itemId) {
+    const { data: priceRows } = await supabase
+      .from('price_entries')
+      .select('unit_price, unit, store, recorded_at')
+      .eq('item_id', itemId)
+      .order('recorded_at', { ascending: false })
+      .limit(1);
+    if (priceRows && priceRows[0]) result.lastPrice = priceRows[0];
+  }
+
+  return result;
+}
+
 // ---------- Item preferences (remember last qty/unit/brand) ----------
 
 export async function getItemPreference(householdId, itemId) {
