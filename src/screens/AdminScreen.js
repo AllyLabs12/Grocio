@@ -10,6 +10,7 @@ import {
   setUserDisabled,
   adminCreateUser,
   adminDeleteUser,
+  fetchAllFeedback,
 } from '../lib/data.js';
 
 // Accessible to admins and moderators alike (the burger menu only shows the
@@ -23,6 +24,7 @@ export function AdminScreen({ nav, user, role }) {
   const [tab, setTab] = useState('requests');
 
   const [requests, setRequests] = useState(null);
+  const [feedback, setFeedback] = useState(null);
   const [profiles, setProfiles] = useState(null);
   const [roles, setRoles] = useState({});
   const [search, setSearch] = useState('');
@@ -36,6 +38,9 @@ export function AdminScreen({ nav, user, role }) {
 
   const reloadRequests = () => fetchAllPendingRequests().then(setRequests).catch(console.error);
   useEffect(() => { reloadRequests(); }, []);
+
+  const reloadFeedback = () => fetchAllFeedback().then(setFeedback).catch(console.error);
+  useEffect(() => { if (tab === 'feedback') reloadFeedback(); }, [tab]);
 
   const reloadUsers = () => {
     fetchAllProfiles(search).then(setProfiles).catch(console.error);
@@ -130,6 +135,9 @@ export function AdminScreen({ nav, user, role }) {
           <button class=${`btn ${tab === 'users' ? 'btn-primary' : 'btn-secondary'}`} onClick=${() => setTab('users')}>
             Users
           </button>
+          <button class=${`btn ${tab === 'feedback' ? 'btn-primary' : 'btn-secondary'}`} onClick=${() => setTab('feedback')}>
+            Feedback${feedback?.length ? ` (${feedback.length})` : ''}
+          </button>
         </div>
 
         ${tab === 'requests' && html`
@@ -218,6 +226,23 @@ export function AdminScreen({ nav, user, role }) {
                   </div>
                 `}
                 ${p.id === user.id && html`<p class="hint" style=${{ marginTop: 6 }}>(you)</p>`}
+              </div>
+            `)}
+          </div>
+        `}
+
+        ${tab === 'feedback' && html`
+          <div>
+            ${!feedback && html`<p>Loading…</p>`}
+            ${feedback && feedback.length === 0 && html`<p class="hint">No feedback yet.</p>`}
+            ${feedback && feedback.map((f) => html`
+              <div class="card" key=${f.id}>
+                <div style=${{ fontWeight: 600 }}>
+                  ${f.profiles?.display_name || f.profiles?.username || 'Someone'}
+                  ${f.profiles?.username && html`<span class="hint"> @${f.profiles.username}</span>`}
+                </div>
+                <div class="hint">${new Date(f.created_at).toLocaleString()}</div>
+                <p style=${{ marginTop: 6, whiteSpace: 'pre-wrap' }}>${f.message}</p>
               </div>
             `)}
           </div>

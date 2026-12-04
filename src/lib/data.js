@@ -1105,6 +1105,24 @@ export async function removeGroupMember(groupId, userId) {
 // for real by RLS/RPC authorization on every call below — a non-staff user
 // hitting these directly gets an empty read or a rejected write either way.
 
+// ---------- Feedback (burger menu -> "Feedback"; staff see it all under
+// the Admin Portal) ----------
+export async function submitFeedback(userId, message) {
+  const { error } = await supabase.from('feedback').insert({ user_id: userId, message: message.trim() });
+  if (error) throw error;
+}
+
+// Staff-only in practice (RLS: a non-staff caller only ever gets their own
+// rows back here, never anyone else's), newest first.
+export async function fetchAllFeedback() {
+  const { data, error } = await supabase
+    .from('feedback')
+    .select('id, message, created_at, profiles(display_name, username)')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
 export async function fetchMyRole(userId) {
   const { data, error } = await supabase.from('user_roles').select('role').eq('user_id', userId).maybeSingle();
   if (error) throw error;
