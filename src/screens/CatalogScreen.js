@@ -27,6 +27,11 @@ export function CatalogScreen({ nav, householdId, user }) {
   const [shareCode, setShareCode] = useState('');
   const [importCode, setImportCode] = useState('');
   const [importDiff, setImportDiff] = useState(null);
+  // What the person has actually chosen to bring in, out of everything the
+  // diff found — defaults to "everything", but every category/item/change
+  // can be unchecked individually before confirming (see the checklist
+  // below). { categories: Set<id>, items: Set<id>, overrides: Set<item_id> }
+  const [importSelection, setImportSelection] = useState(null);
   const [importBusy, setImportBusy] = useState(false);
   const [toast, setToast] = useState('');
 
@@ -127,9 +132,17 @@ export function CatalogScreen({ nav, householdId, user }) {
     if (!importCode.trim()) return;
     setImportBusy(true);
     setImportDiff(null);
+    setImportSelection(null);
     try {
       const diff = await previewImport(importCode, householdId);
       setImportDiff(diff);
+      // Default: everything found is selected — unchecking is the
+      // exception, not something you have to opt into to get anything.
+      setImportSelection({
+        categories: new Set(diff.newCategories.map((c) => c.id)),
+        items: new Set(diff.newItems.map((it) => it.id)),
+        overrides: new Set(diff.overridesToApply.map((ov) => ov.item_id)),
+      });
     } catch (err) {
       alert(err.message || 'Could not look up that code');
     } finally {
@@ -137,12 +150,92 @@ export function CatalogScreen({ nav, householdId, user }) {
     }
   };
 
+  // A new item that belongs to a *new* category can't be imported without
+  // that category — there'd be nothing on my side for it to point at.
+  // Unchecking the category drops any of its new items from the
+  // selection too, rather than leaving them checked-but-impossible.
+  const newCategoryIds = importDiff ? new Set(importDiff.newCategories.map((c) => c.id)) : new Set();
+
+  const toggleImportCategory = (catId) => {
+    setImportSelection((sel) => {
+      const categories = new Set(sel.categories);
+      const items = new Set(sel.items);
+      if (categories.has(catId)) {
+        categories.delete(catId);
+        importDiff.newItems
+          .filter((it) => it.category_id === catId)
+          .forEach((it) => items.delete(it.id));
+      } else {
+        categories.add(catId);
+      }
+      return { ...sel, categories, items };
+    });
+  };
+
+  const toggleImportItem = (item) => {
+    if (newCategoryIds.has(item.category_id) && !importSelection.categories.has(item.category_id)) return; // see note above
+    setImportSelection((sel) => {
+      const items = new Set(sel.items);
+      items.has(item.id) ? items.delete(item.id) : items.add(item.id);
+      return { ...sel, items };
+    });
+  };
+
+  const toggleImportOverride = (itemId) => {
+    setImportSelection((sel) => {
+      const overrides = new Set(sel.overrides);
+      overrides.has(itemId) ? overrides.delete(itemId) : overrides.add(itemId);
+      return { ...sel, overrides };
+    });
+  };
+
+  const setImportSelectionAll = (on) => {
+    setImportSelection(
+      on
+        ? {
+            categories: new Set(importDiff.newCategories.map((c) => c.id)),
+            items: new Set(importDiff.newItems.map((it) => it.id)),
+            overrides: new Set(importDiff.overridesToApply.map((ov) => ov.item_id)),
+          }
+        : { categories: new Set(), items: new Set(), overrides: new Set() }
+    );
+  };
+
+  const importSelectionCount = importSelection
+    ? importSelection.categories.size + importSelection.items.size + importSelection.overrides.size
+    : 0;
+
+  // A short, human description of what a shared override would actually
+  // change for me — not just "N item changes" but which field and to what.
+  const describeOverride = (ov) => {
+    const parts = [];
+    const mine = ov.myCurrent;
+    if (ov.override_name != null && ov.override_name !== mine?.name) {
+      parts.push(`rename to "${ov.override_name}"`);
+    }
+    if (ov.override_unit != null && ov.override_unit !== mine?.default_unit) {
+      parts.push(`unit → ${ov.override_unit}`);
+    }
+    if (ov.override_category_id != null && ov.override_category_id !== mine?.category_id) {
+      parts.push('move to a different category');
+    }
+    if (ov.hidden) parts.push('hide it');
+    return parts.length > 0 ? parts.join(', ') : 'minor change';
+  };
+
   const confirmImport = async () => {
     setImportBusy(true);
     try {
-      await applyImport({ diff: importDiff, myHouseholdId: householdId });
-      flash('Imported');
+      const selectedDiff = {
+        newCategories: importDiff.newCategories.filter((c) => importSelection.categories.has(c.id)),
+        newItems: importDiff.newItems.filter((it) => importSelection.items.has(it.id)),
+        overridesToApply: importDiff.overridesToApply.filter((ov) => importSelection.overrides.has(ov.item_id)),
+      };
+      await applyImport({ diff: selectedDiff, myHouseholdId: householdId });
+      const total = selectedDiff.newCategories.length + selectedDiff.newItems.length + selectedDiff.overridesToApply.length;
+      flash(`Imported ${total} change${total === 1 ? '' : 's'}`);
       setImportDiff(null);
+      setImportSelection(null);
       setImportCode('');
       reload();
     } catch (err) {
@@ -188,21 +281,63 @@ export function CatalogScreen({ nav, householdId, user }) {
             </button>
           </div>
 
-          ${importDiff && html`
+          ${importDiff && importSelection && html`
             <div style=${{ marginTop: 12 }}>
               <p><strong>${importDiff.sourceName}</strong>'s catalog:</p>
               ${importDiff.isEmpty
                 ? html`<p class="hint">Nothing new to import — your catalog already covers everything they've customized.</p>`
                 : html`
-                  <ul style=${{ paddingLeft: 18, margin: '8px 0' }}>
-                    ${importDiff.newCategories.length > 0 && html`<li>${importDiff.newCategories.length} new categor${importDiff.newCategories.length === 1 ? 'y' : 'ies'}: ${importDiff.newCategories.map((c) => c.name).join(', ')}</li>`}
-                    ${importDiff.newItems.length > 0 && html`<li>${importDiff.newItems.length} new item${importDiff.newItems.length === 1 ? '' : 's'}: ${importDiff.newItems.map((i) => i.name).join(', ')}</li>`}
-                    ${importDiff.overridesToApply.length > 0 && html`<li>${importDiff.overridesToApply.length} item change${importDiff.overridesToApply.length === 1 ? '' : 's'} (rename/unit/category/hide)</li>`}
-                  </ul>
+                  <div class="btn-row" style=${{ marginTop: 0, marginBottom: 4 }}>
+                    <button class="note-toggle" style=${{ fontSize: 13 }} onClick=${() => setImportSelectionAll(true)}>Select all</button>
+                    <button class="note-toggle" style=${{ fontSize: 13 }} onClick=${() => setImportSelectionAll(false)}>Select none</button>
+                  </div>
+
+                  ${importDiff.newCategories.length > 0 && html`
+                    <div class="hint" style=${{ fontWeight: 700, margin: '10px 0 2px' }}>New categories</div>
+                    ${importDiff.newCategories.map((c) => html`
+                      <label class="item-row" key=${c.id} style=${{ padding: '6px 4px' }}>
+                        <input type="checkbox" checked=${importSelection.categories.has(c.id)} onChange=${() => toggleImportCategory(c.id)} />
+                        <span style=${{ marginLeft: 10 }}>${c.name}</span>
+                      </label>
+                    `)}
+                  `}
+
+                  ${importDiff.newItems.length > 0 && html`
+                    <div class="hint" style=${{ fontWeight: 700, margin: '10px 0 2px' }}>New items</div>
+                    ${importDiff.newItems.map((it) => {
+                      const blockedByCategory = newCategoryIds.has(it.category_id) && !importSelection.categories.has(it.category_id);
+                      return html`
+                        <label class="item-row" key=${it.id} style=${{ padding: '6px 4px', opacity: blockedByCategory ? 0.5 : 1 }}>
+                          <input
+                            type="checkbox"
+                            checked=${importSelection.items.has(it.id)}
+                            disabled=${blockedByCategory}
+                            onChange=${() => toggleImportItem(it)}
+                          />
+                          <span style=${{ marginLeft: 10 }}>
+                            ${it.name}
+                            ${blockedByCategory && html`<span class="hint" style=${{ fontSize: 12 }}> — needs its new category checked above</span>`}
+                          </span>
+                        </label>
+                      `;
+                    })}
+                  `}
+
+                  ${importDiff.overridesToApply.length > 0 && html`
+                    <div class="hint" style=${{ fontWeight: 700, margin: '10px 0 2px' }}>Item changes</div>
+                    ${importDiff.overridesToApply.map((ov) => html`
+                      <label class="item-row" key=${ov.item_id} style=${{ padding: '6px 4px' }}>
+                        <input type="checkbox" checked=${importSelection.overrides.has(ov.item_id)} onChange=${() => toggleImportOverride(ov.item_id)} />
+                        <span style=${{ marginLeft: 10 }}>
+                          <strong>${ov.itemName}</strong>: ${describeOverride(ov)}
+                        </span>
+                      </label>
+                    `)}
+                  `}
                 `}
               <div class="btn-row">
-                <button class="btn btn-secondary" onClick=${() => setImportDiff(null)}>Cancel</button>
-                ${!importDiff.isEmpty && html`<button class="btn btn-primary" onClick=${confirmImport} disabled=${importBusy}>${importBusy ? 'Importing…' : 'Confirm import'}</button>`}
+                <button class="btn btn-secondary" onClick=${() => { setImportDiff(null); setImportSelection(null); }}>Cancel</button>
+                ${!importDiff.isEmpty && html`<button class="btn btn-primary" onClick=${confirmImport} disabled=${importBusy || importSelectionCount === 0}>${importBusy ? 'Importing…' : `Import ${importSelectionCount} selected`}</button>`}
               </div>
             </div>
           `}

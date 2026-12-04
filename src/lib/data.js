@@ -532,15 +532,30 @@ export async function previewImport(code, myHouseholdId) {
     return !myItemKeys.has(`${it.name.toLowerCase()}|${catName}`);
   });
 
-  const overridesToApply = (sourceOverrides || []).filter((ov) => {
-    if (!myItemsById.has(ov.item_id)) return false; // they overrode an item I don't have — skip
-    const mine = myOverrideByItemId.get(ov.item_id);
-    if (!mine) return true;
-    return (
-      mine.name !== (ov.override_name ?? mine.name) ||
-      mine.default_unit !== (ov.override_unit ?? mine.default_unit)
-    );
-  });
+  const overridesToApply = (sourceOverrides || [])
+    .filter((ov) => {
+      if (!myItemsById.has(ov.item_id)) return false; // they overrode an item I don't have — skip
+      const mine = myOverrideByItemId.get(ov.item_id);
+      if (!mine) return true;
+      return (
+        mine.name !== (ov.override_name ?? mine.name) ||
+        mine.default_unit !== (ov.override_unit ?? mine.default_unit)
+      );
+    })
+    // Attach the item's own current (effective, post-my-override) values
+    // so the import screen can show a real "X → Y" description per
+    // change instead of a bare count — myItemsById always reflects what
+    // I'd see today, whether or not I have an override of my own on it.
+    .map((ov) => {
+      const mine = myItemsById.get(ov.item_id);
+      return {
+        ...ov,
+        itemName: mine?.name ?? 'Item',
+        myCurrent: mine
+          ? { name: mine.name, default_unit: mine.default_unit, category_id: mine.category_id }
+          : null,
+      };
+    });
 
   return {
     sourceName,
