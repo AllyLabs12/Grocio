@@ -17,6 +17,7 @@ export function HomeScreen({ nav, householdId, role }) {
     { label: 'Groups', icon: '🎉', onSelect: () => nav.push('groups') },
     { label: 'Master List Builder', icon: '⚙️', onSelect: () => nav.push('catalog') },
     { label: 'Feedback', icon: '💬', onSelect: () => nav.push('feedback') },
+    { label: 'Help & How-To', icon: '❓', onSelect: () => nav.push('help') },
     ...(role === 'admin' || role === 'moderator'
       ? [{ label: 'Admin Portal', icon: '🛡️', onSelect: () => nav.push('admin') }]
       : []),

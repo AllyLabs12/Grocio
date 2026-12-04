@@ -11,6 +11,7 @@ import { CatalogScreen } from './screens/CatalogScreen.js';
 import { HouseholdScreen } from './screens/HouseholdScreen.js';
 import { InviteScreen } from './screens/InviteScreen.js';
 import { FeedbackScreen } from './screens/FeedbackScreen.js';
+import { HelpScreen } from './screens/HelpScreen.js';
 import { GroupsScreen } from './screens/GroupsScreen.js';
 import { GroupDetailScreen } from './screens/GroupDetailScreen.js';
 import { AdminScreen } from './screens/AdminScreen.js';
@@ -195,6 +196,8 @@ export function App() {
     screen = html`<${InviteScreen} nav=${nav} />`;
   } else if (top.name === 'feedback') {
     screen = html`<${FeedbackScreen} nav=${nav} user=${user} />`;
+  } else if (top.name === 'help') {
+    screen = html`<${HelpScreen} nav=${nav} />`;
   } else if (top.name === 'household') {
     screen = html`<${HouseholdScreen} nav=${nav} householdId=${householdId} user=${user} onHouseholdChange=${setHouseholdId} prefillCode=${top.params.prefillCode ?? null} />`;
   } else if (top.name === 'groups') {
