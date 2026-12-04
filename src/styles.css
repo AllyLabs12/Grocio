@@ -16,12 +16,6 @@
   --danger: #c0392b;
   --badge-bg: #EAF1F7;
   --badge-text: #24435F;
-  /* Only used behind the app-shell itself on wide (desktop) viewports —
-     see the min-width media query near .app-shell — so the shell reads
-     as a floating panel on its own surface instead of a mobile screen
-     just stretched out into empty page background. */
-  --desktop-surround: #ece7da;
-
   /* Elevation scale — layered, low-opacity shadows (a tight "contact"
      shadow plus a soft diffuse one) instead of one flat value reused
      everywhere. This is most of what reads as "native app" vs. "web
@@ -62,7 +56,6 @@
   --danger: #e0695a;
   --badge-bg: #16263A;
   --badge-text: #A9C8E3;
-  --desktop-surround: #05070d;
 
   /* Dark surfaces need darker, slightly more opaque shadows to read at
      all against a near-black background. */
@@ -95,26 +88,16 @@ body {
    it used to center itself on the full browser-window width and then
    nudge right by a fixed amount, which only lines up with this column's
    actual right edge when the viewport is roughly phone-width. Below
-   ~701px the shell fills the viewport like before; above it, it becomes
-   an actual centered panel rather than a mobile screen stretched into
-   empty page margins. */
+   ~701px this fills the viewport edge to edge (phone/narrow browser);
+   above it, see the min-width media query further down — the column
+   itself widens considerably, by explicit choice a single wide column
+   rather than a sidebar layout or a multi-column grid. */
 .app-shell {
   position: fixed; inset: 0;
   max-width: 480px; margin: 0 auto;
   display: flex; flex-direction: column;
   background: var(--bg);
 }
-@media (min-width: 701px) {
-  body { background: var(--desktop-surround); }
-  .app-shell {
-    max-width: 560px;
-    top: 28px; bottom: 28px;
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
-    overflow: hidden;
-  }
-}
-
 .topbar {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: 8px;
@@ -485,4 +468,37 @@ input[type="password"]:focus, input[type="tel"]:focus, select:focus {
 @keyframes toast-in {
   from { opacity: 0; transform: translate(-50%, 6px); }
   to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* Desktop (≥701px). Placed at the end of the file on purpose: every
+   selector below also has an unconditional (non-media-query) rule
+   earlier in this file, and CSS resolves equal-specificity rules by
+   source order — a media query placed BEFORE the plain rule it's meant
+   to override loses to it on every viewport width, media condition or
+   not. (First version of this block sat right after .app-shell near the
+   top and silently never applied for exactly that reason.)
+   First desktop attempt made .app-shell itself a narrow floating card —
+   technically not edge-to-edge, but still visually "a tall, skinny
+   mobile screen", just centered with decoration around it instead of
+   actually using a desktop window's width. This instead genuinely
+   widens the one column (no sidebar, no multi-column grid — a wide
+   single-column reading layout, by explicit choice) and scales up the
+   elements that make mobile-width spacing/type feel cramped once
+   there's real room: content padding, card padding, row gaps, and the
+   handful of text sizes that read as "small UI chrome" rather than
+   "body text" at this size. */
+@media (min-width: 701px) {
+  .app-shell { max-width: 960px; }
+  .topbar { padding: calc(18px + env(safe-area-inset-top)) 32px 18px; }
+  .topbar h1 { font-size: 20px; }
+  .content { padding: 24px 32px calc(100px + env(safe-area-inset-bottom)); }
+  .card { padding: 20px; margin-bottom: 14px; }
+  .list-card-content { padding: 18px 20px; }
+  .list-card .name { font-size: 17px; }
+  .list-card .meta, .hint { font-size: 14px; }
+  .item-row, .pending-request-row, .static-list-tile { padding-top: 12px; padding-bottom: 12px; }
+  .btn { padding: 14px 20px; font-size: 15.5px; }
+  input[type="text"], input[type="number"], input[type="email"], input[type="password"], input[type="tel"], select {
+    padding: 13px 15px; font-size: 15.5px;
+  }
 }
