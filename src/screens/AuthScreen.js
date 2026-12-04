@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { html } from '../lib/html.js';
 import {
   signInWithUsername,
   signUpWithUsername,
+  resendSignupConfirmation,
   requestPasswordReset,
   verifyPasswordResetCode,
   setNewPassword,
@@ -106,9 +107,53 @@ export function AuthScreen() {
   const [resetCode, setResetCode] = useState('');
   const [newPassword, setNewPasswordValue] = useState('');
 
+  // Resend (the signup-confirmation email and the forgot-password code/
+  // link both use this — only one of those two screens is ever showing at
+  // once, so one shared cooldown is enough). A plain countdown rather
+  // than letting someone immediately re-trigger the same email, which
+  // just invites hitting Supabase's own rate limit instead of a clear
+  // "wait a moment" in the UI.
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendNote, setResendNote] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
   const goTo = (m) => {
     setMode(m);
     setError('');
+    setResendNote('');
+  };
+
+  const doResendSignup = async () => {
+    setResendBusy(true);
+    setResendNote('');
+    try {
+      await resendSignupConfirmation(suEmail);
+      setResendNote('Sent again — check your inbox (and spam folder).');
+      setResendCooldown(30);
+    } catch (err) {
+      setResendNote(err.message || "Couldn't resend that — try again shortly.");
+    } finally {
+      setResendBusy(false);
+    }
+  };
+
+  const doResendReset = async () => {
+    setResendBusy(true);
+    setResendNote('');
+    try {
+      await requestPasswordReset(resetEmail.trim());
+      setResendNote('Sent again — check your inbox (and spam folder).');
+      setResendCooldown(30);
+    } catch (err) {
+      setResendNote(err.message || "Couldn't resend that — try again shortly.");
+    } finally {
+      setResendBusy(false);
+    }
   };
 
   const submitSignIn = async (e) => {
@@ -152,7 +197,7 @@ export function AuthScreen() {
       // If email confirmation is on, there's no session yet until they
       // confirm; if it's off, signUp already returns a session and
       // App.js's auth listener moves on by itself.
-      if (!result.session) setSignedUp(true);
+      if (!result.session) { setSignedUp(true); setResendNote(''); setResendCooldown(0); }
     } catch (err) {
       setError(err.message || 'Could not create your account.');
     } finally {
@@ -167,6 +212,8 @@ export function AuthScreen() {
     try {
       await requestPasswordReset(resetEmail.trim());
       setResetSent(true);
+      setResendNote('');
+      setResendCooldown(0);
     } catch (err) {
       setError(err.message || 'Could not send a reset email.');
     } finally {
@@ -200,7 +247,12 @@ export function AuthScreen() {
     body = signedUp
       ? html`<div class="card">
           <p>Almost there — check <strong>${suEmail}</strong> to confirm your account, then sign in.</p>
-          <button class="btn btn-secondary" onClick=${() => { setSignedUp(false); goTo('signin'); }}>Back to sign in</button>
+          <p class="hint">Didn't get it? Check spam, or send it again.</p>
+          <button class="btn btn-secondary" onClick=${doResendSignup} disabled=${resendBusy || resendCooldown > 0}>
+            ${resendBusy ? 'Sending…' : resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend confirmation email'}
+          </button>
+          ${resendNote && html`<p class="hint" style=${{ marginTop: 6 }}>${resendNote}</p>`}
+          <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => { setSignedUp(false); goTo('signin'); }}>Back to sign in</button>
         </div>`
       : html`<form class="card" onSubmit=${submitSignUp}>
           <label class="hint">Username</label>
@@ -293,7 +345,11 @@ export function AuthScreen() {
             </button>
             ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
           </form>
-          <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => { setResetSent(false); setResetCode(''); }}>
+          <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${doResendReset} disabled=${resendBusy || resendCooldown > 0}>
+            ${resendBusy ? 'Sending…' : resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Didn't get it? Resend code"}
+          </button>
+          ${resendNote && html`<p class="hint" style=${{ marginTop: 6 }}>${resendNote}</p>`}
+          <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => { setResetSent(false); setResetCode(''); setResendNote(''); setResendCooldown(0); }}>
             Use a different email
           </button>
         </div>`

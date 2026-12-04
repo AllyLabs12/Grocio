@@ -71,6 +71,21 @@ export async function signInWithUsername(identifier, password) {
   return data;
 }
 
+// Re-sends the "confirm your account" email signUp() already triggered —
+// for the fairly common case of it never arriving (spam folder, a slow
+// provider, a typo caught after the fact by just trying again with the
+// same address). Supabase's own rate limiting still applies underneath;
+// the cooldown in AuthScreen.js is just to stop someone immediately
+// hammering it needlessly.
+export async function resendSignupConfirmation(email) {
+  const { error } = await supabase.auth.resend({
+    type: 'signup',
+    email: email.trim(),
+    options: { emailRedirectTo: window.location.origin },
+  });
+  if (error) throw error;
+}
+
 // ---------- Password reset / account recovery (email-based only) ----------
 
 export async function requestPasswordReset(email) {
