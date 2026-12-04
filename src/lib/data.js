@@ -20,6 +20,23 @@ export async function sendMagicLink(email) {
   if (error) throw error;
 }
 
+// Verifies the 6-digit code from the same email the magic link comes in —
+// an alternative to tapping the link. This matters more than it sounds:
+// tapping a link from an email app often opens it in that app's own
+// in-app browser (a separate storage/session context from wherever Grocio
+// is actually used), so the signed-in session ends up stranded there and
+// "remember me" has nothing to remember back in the real app. Typing the
+// code keeps everything in the one browser tab the whole time.
+export async function verifyEmailCode(email, code) {
+  const { data, error } = await supabase.auth.verifyOtp({
+    email,
+    token: code.trim(),
+    type: 'email',
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function signOut() {
   await supabase.auth.signOut();
 }

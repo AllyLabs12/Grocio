@@ -40,6 +40,12 @@ export function GroupDetailScreen({ nav, user, group }) {
     flash('New invite code generated');
   };
 
+  const shareInviteOnWhatsApp = () => {
+    const url = `${window.location.origin}/?grpCode=${encodeURIComponent(inviteCode)}`;
+    const text = `Join "${group.name}" on Grocio so we can share a list!\n${url}\n\n(Or open Grocio and enter code ${inviteCode} under Groups.)`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+  };
+
   const doLeave = async () => {
     if (!window.confirm(`Leave "${group.name}"?`)) return;
     try {
@@ -98,6 +104,9 @@ export function GroupDetailScreen({ nav, user, group }) {
           <div class="btn-row">
             <input type="text" readOnly value=${inviteCode} onClick=${copyInvite} style=${{ flex: 2, textAlign: 'center', fontWeight: 700, letterSpacing: '2px' }} />
             <button class="btn btn-secondary" onClick=${copyInvite}>Copy</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-whatsapp" onClick=${shareInviteOnWhatsApp}>Share invite via WhatsApp</button>
           </div>
           <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${doRegenerate}>Regenerate code</button>
         </div>

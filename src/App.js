@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { html } from './lib/html.js';
 import { getSession, onAuthChange, ensureDefaultHousehold } from './lib/data.js';
+import { capturePendingInviteFromUrl, consumePendingInvite } from './lib/pendingInvite.js';
 import { AuthScreen } from './screens/AuthScreen.js';
 import { HomeScreen } from './screens/HomeScreen.js';
 import { NewListScreen } from './screens/NewListScreen.js';
@@ -18,6 +19,12 @@ export function App() {
   const [householdError, setHouseholdError] = useState(null);
   const [retryTick, setRetryTick] = useState(0);
   const [stack, setStack] = useState([{ name: 'home', params: {} }]);
+
+  // Capture a shared invite code from the URL immediately, before sign-in
+  // might whisk it away (see pendingInvite.js for why).
+  useEffect(() => {
+    capturePendingInviteFromUrl();
+  }, []);
 
   useEffect(() => {
     getSession().then(setSession);
@@ -37,6 +44,23 @@ export function App() {
       setHouseholdId(null);
     }
   }, [session?.user?.id, retryTick]);
+
+  // Once the household is bootstrapped (i.e. the user is fully signed in and
+  // ready to navigate), redeem any invite code captured above by jumping
+  // straight to the Household or Groups screen with it pre-filled.
+  useEffect(() => {
+    if (!householdId) return;
+    const pending = consumePendingInvite();
+    if (!pending) return;
+    // Mirrors push()'s one pushState call, so the back button stays in sync
+    // (see the hardware-back-button effect above).
+    window.history.pushState({ grocio: true }, '');
+    if (pending.type === 'household') {
+      setStack([{ name: 'home', params: {} }, { name: 'household', params: { prefillCode: pending.code } }]);
+    } else if (pending.type === 'group') {
+      setStack([{ name: 'home', params: {} }, { name: 'groups', params: { prefillCode: pending.code } }]);
+    }
+  }, [householdId]);
 
   // Keep the phone's hardware/gesture back button (and the browser's own
   // back button) in sync with our in-app screen stack. Without this, the
@@ -111,9 +135,9 @@ export function App() {
   } else if (top.name === 'catalog') {
     screen = html`<${CatalogScreen} nav=${nav} householdId=${householdId} user=${user} />`;
   } else if (top.name === 'household') {
-    screen = html`<${HouseholdScreen} nav=${nav} householdId=${householdId} user=${user} onHouseholdChange=${setHouseholdId} />`;
+    screen = html`<${HouseholdScreen} nav=${nav} householdId=${householdId} user=${user} onHouseholdChange=${setHouseholdId} prefillCode=${top.params.prefillCode ?? null} />`;
   } else if (top.name === 'groups') {
-    screen = html`<${GroupsScreen} nav=${nav} user=${user} />`;
+    screen = html`<${GroupsScreen} nav=${nav} user=${user} prefillCode=${top.params.prefillCode ?? null} />`;
   } else if (top.name === 'groupDetail') {
     screen = html`<${GroupDetailScreen} nav=${nav} user=${user} group=${top.params.group} />`;
   } else {

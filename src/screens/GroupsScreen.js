@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { html } from '../lib/html.js';
 import { fetchMyGroups, createGroup, previewGroupInvite, joinGroupViaCode } from '../lib/data.js';
 
-export function GroupsScreen({ nav, user }) {
+export function GroupsScreen({ nav, user, prefillCode }) {
   const [groups, setGroups] = useState(null);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
@@ -28,12 +28,13 @@ export function GroupsScreen({ nav, user }) {
     }
   };
 
-  const doPreviewJoin = async () => {
-    if (!joinCode.trim()) return;
+  const doPreviewJoin = async (codeOverride) => {
+    const code = (codeOverride ?? joinCode).trim();
+    if (!code) return;
     setBusy(true);
     setJoinPreview(null);
     try {
-      const name = await previewGroupInvite(joinCode);
+      const name = await previewGroupInvite(code);
       setJoinPreview({ name });
     } catch (err) {
       alert(err.message || 'Could not look up that code');
@@ -41,6 +42,14 @@ export function GroupsScreen({ nav, user }) {
       setBusy(false);
     }
   };
+
+  // Arrived via a shared WhatsApp invite link — prefill and preview right away.
+  useEffect(() => {
+    if (prefillCode) {
+      setJoinCode(prefillCode);
+      doPreviewJoin(prefillCode);
+    }
+  }, [prefillCode]);
 
   const confirmJoin = async () => {
     setBusy(true);

@@ -10,7 +10,7 @@ import {
   removeHouseholdMember,
 } from '../lib/data.js';
 
-export function HouseholdScreen({ nav, householdId, user, onHouseholdChange }) {
+export function HouseholdScreen({ nav, householdId, user, onHouseholdChange, prefillCode }) {
   const [members, setMembers] = useState(null);
   const [inviteCode, setInviteCode] = useState('');
   const [joinCode, setJoinCode] = useState('');
@@ -43,18 +43,34 @@ export function HouseholdScreen({ nav, householdId, user, onHouseholdChange }) {
     flash('New invite code generated');
   };
 
-  const doPreviewJoin = async () => {
-    if (!joinCode.trim()) return;
+  const doPreviewJoin = async (codeOverride) => {
+    const code = (codeOverride ?? joinCode).trim();
+    if (!code) return;
     setBusy(true);
     setJoinPreview(null);
     try {
-      const name = await previewHouseholdInvite(joinCode);
+      const name = await previewHouseholdInvite(code);
       setJoinPreview({ name });
     } catch (err) {
       alert(err.message || 'Could not look up that code');
     } finally {
       setBusy(false);
     }
+  };
+
+  // Arrived via a shared WhatsApp invite link — the code is already known,
+  // so prefill it and jump straight to the preview.
+  useEffect(() => {
+    if (prefillCode) {
+      setJoinCode(prefillCode);
+      doPreviewJoin(prefillCode);
+    }
+  }, [prefillCode]);
+
+  const shareInviteOnWhatsApp = () => {
+    const url = `${window.location.origin}/?hhCode=${encodeURIComponent(inviteCode)}`;
+    const text = `Join my household on Grocio so we share the same grocery lists!\n${url}\n\n(Or open Grocio and enter code ${inviteCode} under Household.)`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
   };
 
   const confirmJoin = async () => {
@@ -127,6 +143,9 @@ export function HouseholdScreen({ nav, householdId, user, onHouseholdChange }) {
           <div class="btn-row" style=${{ marginTop: 6 }}>
             <input type="text" readOnly value=${inviteCode} onClick=${copyInvite} style=${{ flex: 2, textAlign: 'center', fontWeight: 700, letterSpacing: '2px' }} />
             <button class="btn btn-secondary" onClick=${copyInvite}>Copy</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-whatsapp" onClick=${shareInviteOnWhatsApp}>Share invite via WhatsApp</button>
           </div>
           <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${doRegenerate}>Regenerate code</button>
         </div>
