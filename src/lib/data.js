@@ -12,8 +12,14 @@ export async function getSession() {
   return data.session;
 }
 
+// Passes the event through (not just the session) so callers can tell a
+// recovery-link sign-in (event === 'PASSWORD_RECOVERY') apart from an
+// ordinary one — Supabase quietly authenticates the recovery link via
+// detectSessionInUrl, and without checking the event it looks identical
+// to a normal sign-in, dropping the person straight into the app with no
+// chance to actually set a new password.
 export function onAuthChange(cb) {
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => cb(session));
+  const { data } = supabase.auth.onAuthStateChange((event, session) => cb(session, event));
   return () => data.subscription.unsubscribe();
 }
 
@@ -97,6 +103,45 @@ export async function setNewPassword(password) {
 
 export async function signOut() {
   await supabase.auth.signOut();
+}
+
+// ---------- Profile (self-service: name, contact, locale) ----------
+//
+// Only the columns granted in migration 20261204050000 (plus the older
+// display_name/default_household_id) are actually writable here —
+// username/email/disabled stay locked at the DB level no matter what a
+// client sends, see the "revoke/grant" in 20261204030000.
+
+export async function fetchMyProfile() {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error('Not signed in.');
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, username, email, display_name, phone, country, currency')
+    .eq('id', user.id)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateMyProfile(patch) {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error('Not signed in.');
+  const { error } = await supabase.from('profiles').update(patch).eq('id', user.id);
+  if (error) throw error;
+}
+
+// Deliberately the one place a password change can happen (besides the
+// forgot-password recovery flow) — signs the person out right after, so
+// the password they just set is what actually gets used to get back in,
+// rather than leaving their current session active on the old footing.
+export async function changePasswordAndSignOut(newPassword) {
+  await setNewPassword(newPassword);
+  await signOut();
 }
 
 // Cheap self-check used right after sign-in to catch a disabled account

@@ -7,8 +7,70 @@ import {
   verifyPasswordResetCode,
   setNewPassword,
   validateUsername,
+  signOut,
 } from '../lib/data.js';
 import { getRememberMe, setRememberMe } from '../lib/rememberMe.js';
+
+// Shown instead of the normal app when the person arrived via a password
+// reset *link* (App.js tells them apart by the PASSWORD_RECOVERY auth
+// event) rather than the 6-digit code. Supabase already quietly signs
+// them into a short-lived recovery session for this — there's no code to
+// enter here, just the new password — and once it's set we sign them
+// back out so the fresh password is what they actually use to get in,
+// rather than leaving the recovery session itself as their session.
+export function RecoveryScreen({ onDone }) {
+  const [newPassword, setNewPasswordValue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (newPassword.length < 8) {
+      setError('Password must be at least 8 characters.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await setNewPassword(newPassword);
+      await signOut();
+      onDone();
+    } catch (err) {
+      setError(err.message || 'Could not set your new password.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return html`
+    <div class="auth-wrap">
+      <div class="hero">
+        <img src="/assets/grocio-hero.png" alt="Grocio — Your Groceries & Shopping companion, by Shoppe5.com" />
+      </div>
+      <div class="auth-body">
+        <form class="card" onSubmit=${submit}>
+          <p class="hint" style=${{ marginTop: 0 }}>You followed a password reset link — set a new password to finish.</p>
+          <label class="hint">New password</label>
+          <input
+            type="password"
+            required
+            minlength="8"
+            autoComplete="new-password"
+            autoFocus
+            placeholder="At least 8 characters"
+            value=${newPassword}
+            onInput=${(e) => setNewPasswordValue(e.target.value)}
+          />
+          <div style=${{ height: '12px' }} />
+          <button class="btn btn-primary" type="submit" disabled=${busy}>
+            ${busy ? 'Saving…' : 'Set new password & sign in again'}
+          </button>
+          ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
+        </form>
+      </div>
+    </div>
+  `;
+}
 
 // Four modes:
 //  - signin: email (or username) + password — labeled "Email address"

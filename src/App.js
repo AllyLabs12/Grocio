@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { html } from './lib/html.js';
 import { getSession, onAuthChange, ensureDefaultHousehold, fetchMyRole, fetchMyAccountStatus, signOut } from './lib/data.js';
 import { capturePendingInviteFromUrl, consumePendingInvite } from './lib/pendingInvite.js';
-import { AuthScreen } from './screens/AuthScreen.js';
+import { AuthScreen, RecoveryScreen } from './screens/AuthScreen.js';
 import { HomeScreen } from './screens/HomeScreen.js';
 import { NewListScreen } from './screens/NewListScreen.js';
 import { AddItemsScreen } from './screens/AddItemsScreen.js';
@@ -12,6 +12,7 @@ import { HouseholdScreen } from './screens/HouseholdScreen.js';
 import { GroupsScreen } from './screens/GroupsScreen.js';
 import { GroupDetailScreen } from './screens/GroupDetailScreen.js';
 import { AdminScreen } from './screens/AdminScreen.js';
+import { ProfileScreen } from './screens/ProfileScreen.js';
 
 // Tiny stack-based router: { name, params }[]
 export function App() {
@@ -22,6 +23,11 @@ export function App() {
   const [stack, setStack] = useState([{ name: 'home', params: {} }]);
   const [role, setRole] = useState(null); // 'admin' | 'moderator' | null
   const [disabled, setDisabled] = useState(false);
+  // True while the current session came from a password-reset *link*
+  // rather than an ordinary sign-in — see onAuthChange in data.js. Takes
+  // over the whole screen until a new password is set, instead of
+  // silently dropping the person into the app on a recovery session.
+  const [recoveryMode, setRecoveryMode] = useState(false);
 
   // Capture a shared invite code from the URL immediately, before sign-in
   // might whisk it away (see pendingInvite.js for why).
@@ -31,7 +37,11 @@ export function App() {
 
   useEffect(() => {
     getSession().then(setSession);
-    return onAuthChange(setSession);
+    return onAuthChange((sess, event) => {
+      setSession(sess);
+      if (event === 'PASSWORD_RECOVERY') setRecoveryMode(true);
+      if (event === 'SIGNED_OUT') setRecoveryMode(false);
+    });
   }, []);
 
   useEffect(() => {
@@ -136,6 +146,9 @@ export function App() {
   if (session === undefined) {
     return html`<div class="app-shell"><div class="content"><p>Loading…</p></div></div>`;
   }
+  if (recoveryMode) {
+    return html`<${RecoveryScreen} onDone=${() => setRecoveryMode(false)} />`;
+  }
   if (!session) {
     return html`<${AuthScreen} />`;
   }
@@ -184,6 +197,8 @@ export function App() {
     screen = html`<${GroupDetailScreen} nav=${nav} user=${user} group=${top.params.group} />`;
   } else if (top.name === 'admin') {
     screen = html`<${AdminScreen} nav=${nav} user=${user} role=${role} />`;
+  } else if (top.name === 'profile') {
+    screen = html`<${ProfileScreen} nav=${nav} user=${user} />`;
   } else {
     screen = html`<div class="content"><p>Unknown screen</p></div>`;
   }
