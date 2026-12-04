@@ -34,8 +34,9 @@ export function AuthScreen() {
   return html`
     <div class="auth-wrap">
       <div style=${{ position: 'absolute', top: 16, right: 16 }}><${ThemeToggle} /></div>
-      <div class="logo">🛒 Grocio</div>
-      <div class="tagline">Your groceries & shopping companion</div>
+      <div class="hero">
+        <img src="/assets/grocio-hero.jpg" alt="Grocio — Your Groceries & Shopping companion, by Shoppe5.com" />
+      </div>
       ${sent
         ? html`<div class="card">
             <p>Check <strong>${email}</strong> for a sign-in link.</p>

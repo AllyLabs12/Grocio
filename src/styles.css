@@ -118,8 +118,8 @@ input[type="text"], input[type="number"], input[type="email"], select {
 .export-sheet { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; background: var(--input-bg); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
 
 .auth-wrap { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 100vh; padding: 24px; gap: 14px; background: var(--bg); color: var(--text); }
-.auth-wrap .logo { text-align: center; font-size: 28px; font-weight: 800; color: var(--green); margin-bottom: 4px; }
-.auth-wrap .tagline { text-align: center; color: var(--muted); margin-bottom: 20px; }
+.auth-wrap .hero { text-align: center; margin-bottom: 8px; }
+.auth-wrap .hero img { width: 100%; max-width: 360px; height: auto; border-radius: 16px; box-shadow: 0 8px 24px var(--shadow); }
 .hint { color: var(--muted); font-size: 13px; margin-top: 6px; }
 .checkbox-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; color: var(--text); cursor: pointer; }
 .checkbox-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); flex-shrink: 0; }
