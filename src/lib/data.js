@@ -1098,7 +1098,14 @@ export async function switchToApprovedHousehold(householdId, userId) {
 export async function fetchPendingRequestsForHousehold(householdId) {
   const { data, error } = await supabase
     .from('membership_requests')
-    .select('id, status, requested_at, user_id, profiles(username, display_name)')
+    // profiles!user_id disambiguates which FK to embed through: this table
+    // has two FKs into profiles (user_id — the requester — and decided_by,
+    // who approved/rejected it), so a bare "profiles(...)" is ambiguous to
+    // PostgREST and errors with PGRST201 ("more than one relationship was
+    // found"). That error was silently swallowed by the caller's
+    // .catch(console.error), which is why pending requests stopped showing
+    // up anywhere in the app without ever surfacing an error on screen.
+    .select('id, status, requested_at, user_id, profiles!user_id(username, display_name)')
     .eq('household_id', householdId)
     .eq('status', 'pending')
     .order('requested_at');
@@ -1109,7 +1116,7 @@ export async function fetchPendingRequestsForHousehold(householdId) {
 export async function fetchPendingRequestsForGroup(groupId) {
   const { data, error } = await supabase
     .from('membership_requests')
-    .select('id, status, requested_at, user_id, profiles(username, display_name)')
+    .select('id, status, requested_at, user_id, profiles!user_id(username, display_name)')
     .eq('group_id', groupId)
     .eq('status', 'pending')
     .order('requested_at');
@@ -1123,7 +1130,7 @@ export async function fetchPendingRequestsForGroup(groupId) {
 export async function fetchAllPendingRequests() {
   const { data, error } = await supabase
     .from('membership_requests')
-    .select('id, status, requested_at, user_id, household_id, group_id, profiles(username, display_name), households(name), groups(name)')
+    .select('id, status, requested_at, user_id, household_id, group_id, profiles!user_id(username, display_name), households(name), groups(name)')
     .eq('status', 'pending')
     .order('requested_at');
   if (error) throw error;
@@ -1154,7 +1161,7 @@ export async function fetchMyPendingApprovals(userId) {
 
   const { data, error } = await supabase
     .from('membership_requests')
-    .select('id, status, requested_at, user_id, household_id, group_id, profiles(username, display_name), households(name), groups(name)')
+    .select('id, status, requested_at, user_id, household_id, group_id, profiles!user_id(username, display_name), households(name), groups(name)')
     .eq('status', 'pending')
     .or(orParts.join(','))
     .order('requested_at');
