@@ -16,6 +16,11 @@
   --danger: #c0392b;
   --badge-bg: #EAF1F7;
   --badge-text: #24435F;
+  /* Only used behind the app-shell itself on wide (desktop) viewports —
+     see the min-width media query near .app-shell — so the shell reads
+     as a floating panel on its own surface instead of a mobile screen
+     just stretched out into empty page background. */
+  --desktop-surround: #ece7da;
 
   /* Elevation scale — layered, low-opacity shadows (a tight "contact"
      shadow plus a soft diffuse one) instead of one flat value reused
@@ -57,6 +62,7 @@
   --danger: #e0695a;
   --badge-bg: #16263A;
   --badge-text: #A9C8E3;
+  --desktop-surround: #05070d;
 
   /* Dark surfaces need darker, slightly more opaque shadows to read at
      all against a near-black background. */
@@ -81,7 +87,33 @@ body {
    browser, so it adds accessibility without adding visual noise. */
 :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
-.app-shell { max-width: 480px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
+/* Pinned to the viewport (not just centered in normal document flow) so
+   it's the one stable box every screen renders into — in particular, so
+   .fab and .toast below can anchor to ITS edges via position: absolute
+   instead of guessing at the viewport's width with fixed-position math.
+   That guessing is exactly what broke the "+ New list" button on desktop:
+   it used to center itself on the full browser-window width and then
+   nudge right by a fixed amount, which only lines up with this column's
+   actual right edge when the viewport is roughly phone-width. Below
+   ~701px the shell fills the viewport like before; above it, it becomes
+   an actual centered panel rather than a mobile screen stretched into
+   empty page margins. */
+.app-shell {
+  position: fixed; inset: 0;
+  max-width: 480px; margin: 0 auto;
+  display: flex; flex-direction: column;
+  background: var(--bg);
+}
+@media (min-width: 701px) {
+  body { background: var(--desktop-surround); }
+  .app-shell {
+    max-width: 560px;
+    top: 28px; bottom: 28px;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+  }
+}
 
 .topbar {
   position: sticky; top: 0; z-index: 10;
@@ -137,20 +169,22 @@ h1.brand-wordmark { font-size: 52px; line-height: 1; font-weight: 800; letter-sp
 .content { flex: 1; padding: 12px 16px calc(90px + env(safe-area-inset-bottom)); overflow-y: auto; }
 
 .fab {
-  /* Positioned with translateX via a custom property, and scaled via
-     another, so the pressed-state scale below doesn't have to fight
-     the base-position transform (they compose in one transform). */
-  --fab-tx: calc(-50% + 180px);
+  /* Anchored to .app-shell's own right edge (its nearest positioned
+     ancestor, now that .app-shell is position: fixed) rather than the
+     viewport's — so it sits in the same spot relative to the visible
+     column whether that column is the full (mobile) viewport or a
+     centered panel with wide margins on either side (desktop). Scaled
+     via its own custom property so the pressed-state scale below
+     doesn't have to fight any base-position transform. */
   --fab-scale: 1;
-  position: fixed; bottom: calc(24px + env(safe-area-inset-bottom)); left: 50%;
-  transform: translateX(var(--fab-tx)) scale(var(--fab-scale));
+  position: absolute; right: 16px; bottom: calc(24px + env(safe-area-inset-bottom));
+  transform: scale(var(--fab-scale));
   background: var(--green); color: #fff; border: none; border-radius: var(--radius-pill);
   padding: 14px 22px; font-size: 15px; font-weight: 600; box-shadow: var(--shadow-lg);
   cursor: pointer;
   transition: transform .12s var(--ease), box-shadow .15s var(--ease);
 }
 .fab:active { --fab-scale: 0.95; box-shadow: var(--shadow-md); }
-@media (max-width: 480px) { .fab { --fab-tx: -50%; right: 16px; left: auto; } }
 
 .card {
   background: var(--card); border-radius: var(--radius-lg);
@@ -418,7 +452,10 @@ input[type="password"]:focus, input[type="tel"]:focus, select:focus {
 .checkbox-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; color: var(--text); cursor: pointer; }
 .checkbox-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--green); flex-shrink: 0; }
 .toast {
-  position: fixed; bottom: calc(100px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  /* Same reasoning as .fab above: absolute within .app-shell (now the
+     fixed, positioned ancestor) so it centers on the visible column,
+     not the full browser window, on wide viewports. */
+  position: absolute; bottom: calc(100px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
   background: #1a1a1a; color: #fff; padding: 10px 18px; border-radius: var(--radius-pill); font-size: 14px; z-index: 50;
   box-shadow: var(--shadow-lg);
   animation: toast-in .18s var(--ease);
