@@ -1,6 +1,8 @@
 :root {
-  --green: #1b7a4d;
-  --green-dark: #145c3a;
+  /* Brand accent — Grocio blue (#325C82); kept as --green/--green-dark
+     variable names since that's what every component references. */
+  --green: #325C82;
+  --green-dark: #24435F;
   --bg: #faf9f5;
   --card: #ffffff;
   --input-bg: #ffffff;
@@ -8,16 +10,16 @@
   --muted: #6b7280;
   --border: #e5e7eb;
   --danger: #c0392b;
-  --badge-bg: #eef6f0;
-  --badge-text: #145c3a;
+  --badge-bg: #EAF1F7;
+  --badge-text: #24435F;
   --shadow: rgba(0, 0, 0, 0.2);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 /* Midnight blue-black dark theme */
 [data-theme="dark"] {
-  --green: #2fb374;
-  --green-dark: #7fe3ab;
+  --green: #7CA9D1;
+  --green-dark: #A9C8E3;
   --bg: #0a0e1a;
   --card: #121828;
   --input-bg: #161d30;
@@ -25,8 +27,8 @@
   --muted: #8d94ab;
   --border: #242c42;
   --danger: #e0695a;
-  --badge-bg: #163726;
-  --badge-text: #7fe3ab;
+  --badge-bg: #16263A;
+  --badge-text: #A9C8E3;
   --shadow: rgba(0, 0, 0, 0.5);
 }
 
@@ -43,7 +45,7 @@ body { background: var(--bg); color: var(--text); -webkit-tap-highlight-color: t
 }
 .topbar h1 { font-size: 18px; margin: 0; flex: 1; }
 .topbar .brand { font-weight: 700; color: var(--green); }
-.brand-wordmark { font-size: 20px; font-weight: 800; letter-spacing: 0.2px; color: #325C82; }
+.brand-wordmark { font-size: 20px; font-weight: 800; letter-spacing: 0.2px; color: var(--green); }
 .back-btn, .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
   border: none; background: transparent; font-size: 20px; cursor: pointer; padding: 6px; color: var(--text);
@@ -93,14 +95,30 @@ input[type="text"], input[type="number"], input[type="email"], select {
   padding: 14px 16px; border-radius: 14px; margin-top: 12px; font-weight: 600; cursor: pointer;
 }
 
-.qty-row { display: flex; gap: 8px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
-.qty-row .item-name { flex: 2; font-weight: 500; }
-.qty-row .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--border); }
+/* Per-item card: name/status on their own line, then a row of small,
+   compact controls (qty/unit/brand) below it, then an optional note —
+   much less visually heavy than full-size inputs side by side. */
+.qty-row { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.qty-row-top { display: flex; align-items: center; gap: 10px; }
+.qty-row .item-name { flex: 1; font-weight: 500; font-size: 15px; min-width: 0; overflow-wrap: anywhere; }
+.qty-row .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--border); cursor: pointer; flex-shrink: 0; }
 .qty-row.bought .status-dot { background: var(--green); }
 .qty-row.bought .item-name { text-decoration: line-through; color: var(--muted); }
-.qty-row input { flex: 1; min-width: 0; }
-.qty-row select { flex: 1; min-width: 0; }
-.qty-row .brand-select { flex: 1.4; min-width: 0; }
+.qty-row-top .icon-btn { padding: 4px; font-size: 15px; color: var(--muted); }
+
+.qty-row-controls { display: flex; gap: 6px; align-items: center; margin-top: 6px; padding-left: 20px; }
+.control-sm {
+  width: auto; padding: 6px 8px; font-size: 13px; border-radius: 8px;
+  background: var(--input-bg); border: 1px solid var(--border); color: var(--text);
+}
+.qty-input.control-sm { width: 52px; flex: none; text-align: center; }
+.unit-select.control-sm { width: 64px; flex: none; }
+.brand-select-sm.control-sm { flex: 1; min-width: 0; }
+
+.qty-row-note { padding-left: 20px; margin-top: 4px; }
+.note-toggle { background: none; border: none; color: var(--muted); font-size: 12px; padding: 2px 0; cursor: pointer; }
+.note-input.control-sm { width: 100%; font-size: 13px; font-style: italic; }
+.note-text { font-size: 13px; color: var(--muted); font-style: italic; cursor: text; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -122,6 +140,8 @@ input[type="text"], input[type="number"], input[type="email"], select {
    the app's dark-mode setting — these scoped custom properties override
    the dark-theme values set on <html> for everything inside .auth-wrap. */
 .auth-wrap {
+  --green: #325C82;
+  --green-dark: #24435F;
   --bg: #faf9f5;
   --card: #ffffff;
   --input-bg: #ffffff;

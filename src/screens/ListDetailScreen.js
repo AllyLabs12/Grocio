@@ -37,6 +37,7 @@ function buildExportText(listName, description, items) {
       let line = `• ${name}`;
       if (brand) line += ` (${brand})`;
       if (qty) line += ` — ${qty}`;
+      if (it.note && it.note.trim()) line += ` [${it.note.trim()}]`;
       lines.push(line);
     }
     lines.push('');
@@ -54,6 +55,7 @@ export function ListDetailScreen({ nav, list }) {
   const [brandCache, setBrandCache] = useState({});
   const [showExport, setShowExport] = useState(false);
   const [toast, setToast] = useState('');
+  const [openNotes, setOpenNotes] = useState(() => new Set());
   const toastTimer = useRef(null);
 
   const reload = () => fetchListItems(list.id).then(setItems).catch(console.error);
@@ -105,6 +107,24 @@ export function ListDetailScreen({ nav, list }) {
     setBrandCache((prev) => ({ ...prev, [row.item_id]: brands }));
   };
 
+  const onNoteInput = (row, value) => {
+    setItems((prev) => prev.map((r) => (r.id === row.id ? { ...r, note: value } : r)));
+  };
+
+  const onNoteBlur = async (row) => {
+    try {
+      await updateListItem(row.id, { note: row.note ? row.note.trim() || null : null });
+      flashToast('Saved');
+    } catch (err) {
+      console.error(err);
+      flashToast('Could not save note');
+    }
+  };
+
+  const openNoteEditor = (rowId) => {
+    setOpenNotes((prev) => new Set(prev).add(rowId));
+  };
+
   const onBrandChange = async (row, value) => {
     if (value === '__add__') {
       const name = window.prompt('Brand name:');
@@ -148,36 +168,53 @@ export function ListDetailScreen({ nav, list }) {
                 const name = row.items?.name || row.custom_name;
                 const brands = row.item_id ? brandCache[row.item_id] : null;
                 const unitOptions = allowedUnitsFor(row.items, row.categories);
+                const noteOpen = openNotes.has(row.id) || !!(row.note && row.note.trim());
                 return html`
                   <div class=${`qty-row ${row.status === 'bought' ? 'bought' : ''}`} key=${row.id}>
-                    <span
-                      class="status-dot"
-                      style=${{ cursor: 'pointer' }}
-                      onClick=${() => patchRow(row, { status: row.status === 'bought' ? 'pending' : 'bought' })}
-                    ></span>
-                    <span class="item-name">${name}</span>
-                    <input
-                      type="number"
-                      placeholder="qty"
-                      value=${row.quantity ?? ''}
-                      onInput=${(e) => patchRow(row, { quantity: e.target.value === '' ? null : Number(e.target.value) })}
-                    />
-                    <select value=${row.unit ?? ''} onChange=${(e) => patchRow(row, { unit: e.target.value || null })}>
-                      <option value="">—</option>
-                      ${unitOptions.map((u) => html`<option value=${u} key=${u}>${u}</option>`)}
-                    </select>
-                    ${row.item_id &&
-                      html`<select
-                        class="brand-select"
-                        onFocus=${() => loadBrands(row)}
-                        value=${row.brand_id ?? ''}
-                        onChange=${(e) => onBrandChange(row, e.target.value)}
-                      >
-                        <option value="">No brand</option>
-                        ${(brands || []).map((b) => html`<option value=${b.id} key=${b.id}>${b.name}</option>`)}
-                        <option value="__add__">+ Add brand…</option>
-                      </select>`}
-                    <button class="icon-btn" onClick=${() => removeRow(row)}>✕</button>
+                    <div class="qty-row-top">
+                      <span
+                        class="status-dot"
+                        onClick=${() => patchRow(row, { status: row.status === 'bought' ? 'pending' : 'bought' })}
+                      ></span>
+                      <span class="item-name">${name}</span>
+                      <button class="icon-btn" onClick=${() => removeRow(row)}>✕</button>
+                    </div>
+                    <div class="qty-row-controls">
+                      <input
+                        class="qty-input control-sm"
+                        type="number"
+                        placeholder="qty"
+                        value=${row.quantity ?? ''}
+                        onInput=${(e) => patchRow(row, { quantity: e.target.value === '' ? null : Number(e.target.value) })}
+                      />
+                      <select class="unit-select control-sm" value=${row.unit ?? ''} onChange=${(e) => patchRow(row, { unit: e.target.value || null })}>
+                        <option value="">—</option>
+                        ${unitOptions.map((u) => html`<option value=${u} key=${u}>${u}</option>`)}
+                      </select>
+                      ${row.item_id &&
+                        html`<select
+                          class="brand-select-sm control-sm"
+                          onFocus=${() => loadBrands(row)}
+                          value=${row.brand_id ?? ''}
+                          onChange=${(e) => onBrandChange(row, e.target.value)}
+                        >
+                          <option value="">No brand</option>
+                          ${(brands || []).map((b) => html`<option value=${b.id} key=${b.id}>${b.name}</option>`)}
+                          <option value="__add__">+ Add brand…</option>
+                        </select>`}
+                    </div>
+                    <div class="qty-row-note">
+                      ${noteOpen
+                        ? html`<input
+                            class="note-input control-sm"
+                            type="text"
+                            placeholder="Add a note…"
+                            value=${row.note ?? ''}
+                            onInput=${(e) => onNoteInput(row, e.target.value)}
+                            onBlur=${() => onNoteBlur(row)}
+                          />`
+                        : html`<button class="note-toggle" onClick=${() => openNoteEditor(row.id)}>+ note</button>`}
+                    </div>
                   </div>
                 `;
               })}
