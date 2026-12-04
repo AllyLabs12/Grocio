@@ -600,12 +600,18 @@ export async function addBrand({ itemId, name, userId, householdId }) {
 }
 
 // ---------- Lists ----------
+//
+// `status` is 'active' or 'archived' (see migration 20261203170000). The
+// everyday list screens (home, group detail) only ever show 'active' lists;
+// an archived one only shows up on the Archived Lists screen (reached from
+// the burger menu) until it's restored or permanently deleted.
 
 export async function fetchLists(householdId) {
   const { data, error } = await supabase
     .from('lists')
     .select('id, name, status, created_at, description, household_id, group_id')
     .eq('household_id', householdId)
+    .eq('status', 'active')
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data;
@@ -616,9 +622,38 @@ export async function fetchListsForGroup(groupId) {
     .from('lists')
     .select('id, name, status, created_at, description, household_id, group_id')
     .eq('group_id', groupId)
+    .eq('status', 'active')
     .order('created_at', { ascending: false });
   if (error) throw error;
   return data;
+}
+
+export async function fetchArchivedLists(householdId) {
+  const { data, error } = await supabase
+    .from('lists')
+    .select('id, name, status, created_at, description, household_id, group_id')
+    .eq('household_id', householdId)
+    .eq('status', 'archived')
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  return data;
+}
+
+export async function archiveList(id) {
+  const { error } = await supabase.from('lists').update({ status: 'archived' }).eq('id', id);
+  if (error) throw error;
+}
+
+export async function unarchiveList(id) {
+  const { error } = await supabase.from('lists').update({ status: 'active' }).eq('id', id);
+  if (error) throw error;
+}
+
+// Cascades to the list's own list_items via the FK's `on delete cascade`
+// (see migration 20261203170000) — nothing else to clean up here.
+export async function deleteList(id) {
+  const { error } = await supabase.from('lists').delete().eq('id', id);
+  if (error) throw error;
 }
 
 // Lists no longer ask the user for a type/frequency up front — every list is

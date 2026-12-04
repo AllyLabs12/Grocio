@@ -3,6 +3,7 @@ import { html } from '../lib/html.js';
 import { fetchLists, signOut } from '../lib/data.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
 import { BurgerMenu } from '../components/BurgerMenu.js';
+import { ListCard } from '../components/ListCard.js';
 
 export function HomeScreen({ nav, householdId, role }) {
   const [lists, setLists] = useState(null);
@@ -16,6 +17,7 @@ export function HomeScreen({ nav, householdId, role }) {
     { label: 'Household', icon: '🏠', onSelect: () => nav.push('household') },
     { label: 'Groups', icon: '🎉', onSelect: () => nav.push('groups') },
     { label: 'Master List Builder', icon: '⚙️', onSelect: () => nav.push('catalog') },
+    { label: 'Archived Lists', icon: '🗄️', onSelect: () => nav.push('archivedLists') },
     { label: 'Feedback', icon: '💬', onSelect: () => nav.push('feedback') },
     { label: 'Help & How-To', icon: '❓', onSelect: () => nav.push('help') },
     ...(role === 'admin' || role === 'moderator'
@@ -42,14 +44,7 @@ export function HomeScreen({ nav, householdId, role }) {
             <p>No lists yet. Start your first one.</p>
           </div>`}
         ${lists && lists.map(
-          (l) => html`
-            <div class="card list-card" key=${l.id} onClick=${() => nav.push('listDetail', { list: l })}>
-              <div>
-                <div class="name">${l.name}</div>
-                <div class="meta">${l.description || new Date(l.created_at).toLocaleDateString()}</div>
-              </div>
-            </div>
-          `
+          (l) => html`<${ListCard} key=${l.id} list=${l} nav=${nav} onChanged=${reload} />`
         )}
       </div>
       <button class="fab" onClick=${() => nav.push('newList')}>+ New list</button>

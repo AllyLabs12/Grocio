@@ -12,6 +12,7 @@ import {
   fetchGroupMembers,
 } from '../lib/data.js';
 import { allowedUnitsFor } from '../lib/units.js';
+import { buildExportText } from '../lib/share.js';
 
 function groupByCategory(items) {
   const groups = new Map();
@@ -60,28 +61,9 @@ function groupByAssignee(items) {
 // Sharing always goes out as the same clean bullet list regardless of
 // which screen mode (view/edit/shopping) you happened to be in when you
 // hit Share — it reads straight from the underlying item data, not from
-// whatever inputs/checkboxes are currently on screen.
-function buildExportText(listName, description, items) {
-  const groups = groupByCategory(items);
-  const lines = [`*${listName}*`];
-  if (description) lines.push(`_${description}_`);
-  lines.push('');
-  for (const g of groups) {
-    lines.push(`_${g.name}_`);
-    for (const it of g.items) {
-      const name = it.items?.name || it.custom_name;
-      const brand = it.brands?.name || it.custom_brand_name;
-      const qty = it.quantity ? [it.quantity, it.unit].filter(Boolean).join(' ') : '';
-      let line = `• ${name}`;
-      if (brand) line += ` (${brand})`;
-      if (qty) line += ` — ${qty}`;
-      if (it.note && it.note.trim()) line += ` [${it.note.trim()}]`;
-      lines.push(line);
-    }
-    lines.push('');
-  }
-  return lines.join('\n').trim();
-}
+// whatever inputs/checkboxes are currently on screen. buildExportText
+// itself now lives in lib/share.js so the quick Share icon on a list card
+// (home screen, group detail) can produce the exact same text.
 
 function formatBoughtAt(iso) {
   if (!iso) return '';
