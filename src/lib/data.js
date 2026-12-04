@@ -40,15 +40,25 @@ export async function signUpWithUsername({ username, email, password, displayNam
   return data;
 }
 
-// Supabase Auth keys sign-in on email, so a username sign-in resolves the
-// username to its email first (via the email_for_username RPC) and then
-// signs in normally. autoComplete="username"/"current-password" on the
-// actual <input> fields (AuthScreen.js) is what lets the browser offer to
-// save/fill these — nothing special is needed here for that.
-export async function signInWithUsername(username, password) {
-  const { data: email, error: lookupErr } = await supabase.rpc('email_for_username', { uname: username.trim() });
-  if (lookupErr) throw lookupErr;
-  if (!email) throw new Error('No account with that username — check it, or sign up.');
+// The sign-in field is labeled "Email address" (less confusing for most
+// people than "Username"), but existing accounts and muscle memory still
+// work: if what's typed looks like an email, sign in with it directly;
+// otherwise treat it as a username and resolve it to an email first (via
+// the email_for_username RPC), same as before. Supabase Auth itself only
+// ever keys sign-in on email. autoComplete="username"/"current-password"
+// on the actual <input> fields (AuthScreen.js) is what lets the browser
+// offer to save/fill these regardless of which one is in the box —
+// "username" is the correct autocomplete token for a login identifier
+// field even when it holds an email address.
+export async function signInWithUsername(identifier, password) {
+  const trimmed = identifier.trim();
+  let email = trimmed;
+  if (!trimmed.includes('@')) {
+    const { data: resolved, error: lookupErr } = await supabase.rpc('email_for_username', { uname: trimmed });
+    if (lookupErr) throw lookupErr;
+    if (!resolved) throw new Error('No account with that email — check it, or sign up.');
+    email = resolved;
+  }
 
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) throw error;

@@ -11,8 +11,10 @@ import {
 import { getRememberMe, setRememberMe } from '../lib/rememberMe.js';
 
 // Four modes:
-//  - signin: username + password (the day-to-day path; browsers can offer
-//    to save this).
+//  - signin: email (or username) + password — labeled "Email address"
+//    since that's what most people will type without thinking, but a
+//    username still works for anyone used to it (the day-to-day path;
+//    browsers can offer to save this).
 //  - signup: username + display name + email + password. Email is still
 //    needed — it's how Supabase Auth actually identifies the account, and
 //    it's where password-reset/recovery mail goes.
@@ -59,7 +61,7 @@ export function AuthScreen() {
       setRememberMe(remember);
       await signInWithUsername(username.trim(), password);
     } catch (err) {
-      setError(err.message || 'Could not sign in. Check your username and password.');
+      setError(err.message || 'Could not sign in. Check your email and password.');
     } finally {
       setBusy(false);
     }
@@ -167,7 +169,7 @@ export function AuthScreen() {
             value=${suEmail}
             onInput=${(e) => setSuEmail(e.target.value)}
           />
-          <p class="hint" style=${{ marginTop: 2 }}>Used only for password reset/recovery — you'll sign in with your username.</p>
+          <p class="hint" style=${{ marginTop: 2 }}>Also used to sign in — your username works too.</p>
           <label class="hint">Password</label>
           <input
             type="password"
@@ -246,13 +248,13 @@ export function AuthScreen() {
         </form>`;
   } else {
     body = html`<form class="card" onSubmit=${submitSignIn}>
-      <label class="hint">Username</label>
+      <label class="hint">Email address</label>
       <input
         type="text"
         required
         autoComplete="username"
         autoFocus
-        placeholder="jane_doe"
+        placeholder="you@example.com"
         value=${username}
         onInput=${(e) => setUsername(e.target.value)}
       />
