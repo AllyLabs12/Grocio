@@ -178,11 +178,11 @@ export function AdminScreen({ nav, user, role }) {
                 ${creating
                   ? html`
                     <form onSubmit=${submitCreate}>
-                      <label class="hint">Username</label>
+                      <label class="hint">Username <span class="hint-fine">(Sample User)</span></label>
                       <input type="text" required placeholder="Mohammed14" value=${newUser.username}
                         onInput=${(e) => setNewUser({ ...newUser, username: e.target.value.toLowerCase() })} />
                       <div style=${{ height: '8px' }} />
-                      <label class="hint">Display name</label>
+                      <label class="hint">Display name <span class="hint-fine">(Sample Name)</span></label>
                       <input type="text" placeholder="Mohammed Hussain" value=${newUser.displayName}
                         onInput=${(e) => setNewUser({ ...newUser, displayName: e.target.value })} />
                       <div style=${{ height: '8px' }} />

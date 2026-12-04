@@ -203,7 +203,7 @@ export function AuthScreen() {
           <button class="btn btn-secondary" onClick=${() => { setSignedUp(false); goTo('signin'); }}>Back to sign in</button>
         </div>`
       : html`<form class="card" onSubmit=${submitSignUp}>
-          <label class="hint">Username</label>
+          <label class="hint">Username <span class="hint-fine">(Sample User)</span></label>
           <input
             type="text"
             required
@@ -213,7 +213,7 @@ export function AuthScreen() {
             onInput=${(e) => setSuUsername(e.target.value.toLowerCase())}
           />
           <div style=${{ height: '10px' }} />
-          <label class="hint">Display name</label>
+          <label class="hint">Display name <span class="hint-fine">(Sample Name)</span></label>
           <input
             type="text"
             autoComplete="name"
