@@ -1,24 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import { html } from '../lib/html.js';
 import { fetchLists, signOut } from '../lib/data.js';
-import { IconHouseHeart, IconGear, IconPower } from '../lib/icons.js';
 import { ThemeToggle } from '../components/ThemeToggle.js';
+import { BurgerMenu } from '../components/BurgerMenu.js';
 
-export function HomeScreen({ nav, householdId }) {
+export function HomeScreen({ nav, householdId, role }) {
   const [lists, setLists] = useState(null);
 
   const reload = () => fetchLists(householdId).then(setLists).catch(console.error);
   useEffect(() => { reload(); }, [householdId]);
 
+  const menuItems = [
+    { label: 'Household', icon: '🏠', onSelect: () => nav.push('household') },
+    { label: 'Groups', icon: '🎉', onSelect: () => nav.push('groups') },
+    { label: 'Master List Builder', icon: '⚙️', onSelect: () => nav.push('catalog') },
+    ...(role === 'admin' || role === 'moderator'
+      ? [{ label: 'Admin Portal', icon: '🛡️', onSelect: () => nav.push('admin') }]
+      : []),
+    { label: 'Sign out', icon: '⏻', onSelect: () => signOut(), danger: true },
+  ];
+
   return html`
     <div class="app-shell">
       <div class="topbar">
         <h1 class="brand-wordmark" style=${{ flex: 1, margin: 0 }}>Grocio</h1>
-        <button class="icon-btn" title="Household" onClick=${() => nav.push('household')}><${IconHouseHeart} /></button>
-        <button class="icon-btn" title="Groups" onClick=${() => nav.push('groups')}>🎉</button>
-        <button class="icon-btn" title="Master List Builder" onClick=${() => nav.push('catalog')}><${IconGear} /></button>
         <${ThemeToggle} />
-        <button class="icon-btn" title="Sign out" onClick=${() => signOut()}><${IconPower} /></button>
+        <${BurgerMenu} items=${menuItems} />
       </div>
       <div class="content">
         ${lists === null && html`<p>Loading…</p>`}

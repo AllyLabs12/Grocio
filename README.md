@@ -25,7 +25,8 @@ src/
     supabaseClient.js   Supabase client (publishable anon key — safe client-side, RLS enforces access)
     data.js             all data-access functions (auth, lists, items, categories, brands, preferences)
   screens/
-    AuthScreen.js        email magic-link sign-in
+    AuthScreen.js        username+password sign in/up; email OTP/link for password reset only
+    AdminScreen.js        admin/moderator portal: join-request approvals, user management
     HomeScreen.js         list of the household's lists
     NewListScreen.js      name a list, pick recurring/ad-hoc
     AddItemsScreen.js     browse by category OR search, multi-select checkboxes, add custom items
@@ -45,6 +46,18 @@ See `product-plan.md` and `item-category-master-list.md` in the project's Claude
 
 All tables have Row Level Security: household data is scoped to household members, event-group data to group members/contributors, and the shared catalog (categories/items/brands/prices) is readable and appendable by any signed-in user.
 
+- `user_roles` — marks a profile as `admin` or `moderator`; gates the Admin Portal
+- `membership_requests` — a household/group invite code now files a pending request here instead of joining outright; an owner/creator or any admin/moderator has to approve it (see "Auth & admin model" below)
+
+Two Edge Functions (`supabase/functions/`) back the Admin Portal's account creation/deletion, since those need the service role key: `admin-create-user`, `admin-delete-user`. Both re-verify the caller is an admin server-side regardless of what the client sends.
+
+## Auth & admin model
+
+- **Sign-in is username + password.** Signup collects a username, display name, email, and password; `email_for_username` (a Postgres RPC) resolves a username to its email so `signInWithPassword` can run. The actual `<input>` fields use `autoComplete="username"`/`"current-password"`/`"new-password"` so the browser can offer to save/fill them.
+- **Email OTP (code or link) is now used only for password reset/recovery** — "Forgot password?" sends a 6-digit code and a recovery link to the account's email; either verifies a short-lived recovery session, then the user sets a new password.
+- **Moderator-approved membership**: redeeming a household/group invite code no longer joins immediately. It creates a pending row in `membership_requests`; the household's owner or the group's creator (or any admin/moderator, from the Admin Portal) approves or rejects it. This is what stops someone with a passed-along code from joining unchecked.
+- **Admin Portal** (burger menu → Admin Portal, shown only to admins/moderators): review pending join requests app-wide; browse/search users by username; admins can additionally grant/revoke moderator or admin, disable/re-enable an account (RLS locks a disabled account out of all household/group data immediately), and create or permanently delete accounts.
+
 ## Running locally
 
 No `npm install` needed for the app itself (everything loads from CDN at runtime). You just need a static file server:
@@ -55,11 +68,16 @@ npx serve .
 python3 -m http.server 5173
 ```
 
-Then open the printed URL. Sign in with an email magic link (Supabase Auth → check your inbox).
+Then open the printed URL. Sign up with a username, email and password (the email is only used for password reset), then sign in with that username/password going forward.
 
 ## Environment / secrets
 
-The Supabase URL and **publishable (anon)** key are inlined in `src/lib/supabaseClient.js`. This is intentional and safe — Supabase's anon key is meant to be public; actual access control is enforced by the Postgres RLS policies, not by hiding this key. Never put the Supabase **service role** key in this repo or any client code.
+The Supabase URL and **publishable (anon)** key are inlined in `src/lib/supabaseClient.js`. This is intentional and safe — Supabase's anon key is meant to be public; actual access control is enforced by the Postgres RLS policies, not by hiding this key. Never put the Supabase **service role** key in this repo or any client code — the two Edge Functions that need it (`admin-create-user`, `admin-delete-user`) read it from `SUPABASE_SERVICE_ROLE_KEY`, which Supabase injects into every Edge Function's environment automatically.
+
+### Manual Supabase Dashboard steps outstanding
+
+- **Reset Password email template needs `{{ .Token }}`.** The "Forgot password?" flow shows a 6-digit code field alongside the recovery link, for the same reason the old magic-link sign-in did (tapping a link from an email app often opens it in that app's own in-app browser, a separate session context from wherever Grocio is actually used). That code only reaches the inbox once Authentication → Email Templates → **Reset Password** includes `{{ .Token }}` (e.g. `Your code: {{ .Token }}` — keep the existing reset-link button too, the email can carry both).
+- **Leaked password protection is off** (flagged by Supabase's security advisor, now that password auth is live) — worth turning on under Authentication → Policies / Password settings, so Supabase can reject passwords found in known breach lists at signup/reset.
 
 ## Deploying to grocio.shoppe5.com
 
