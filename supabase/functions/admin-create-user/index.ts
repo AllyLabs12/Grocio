@@ -23,8 +23,11 @@ Deno.serve(async (req: Request) => {
     if (!email || typeof email !== 'string') {
       return jsonResponse({ error: 'Email is required.' }, 400);
     }
-    if (!password || typeof password !== 'string' || password.length < 8) {
-      return jsonResponse({ error: 'Password must be at least 8 characters.' }, 400);
+    if (!password || typeof password !== 'string' || password.length < 6) {
+      return jsonResponse({ error: 'Password must be at least 6 characters.' }, 400);
+    }
+    if (/\s/.test(password)) {
+      return jsonResponse({ error: 'Password cannot contain spaces.' }, 400);
     }
     const uname = (username || '').toString().trim().toLowerCase();
     if (!USERNAME_RE.test(uname)) {

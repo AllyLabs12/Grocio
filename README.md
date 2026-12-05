@@ -25,7 +25,7 @@ src/
     supabaseClient.js   Supabase client (publishable anon key — safe client-side, RLS enforces access)
     data.js             all data-access functions (auth, lists, items, categories, brands, preferences)
   screens/
-    AuthScreen.js        email-address (username fallback) sign in/up; email OTP/link for password reset only; also exports RecoveryScreen (set-new-password screen shown on a PASSWORD_RECOVERY auth event)
+    AuthScreen.js        email-address (username fallback) sign in/up; email reset *link* only for password reset (no OTP/code anywhere in auth); also exports RecoveryScreen (set-new-password screen shown on a PASSWORD_RECOVERY auth event)
     AdminScreen.js        admin/moderator portal: join-request approvals, user management
     ProfileScreen.js       name, contact number + country code, country, currency, change password
     HomeScreen.js         list of the household's lists
@@ -55,7 +55,8 @@ Two Edge Functions (`supabase/functions/`) back the Admin Portal's account creat
 ## Auth & admin model
 
 - **Sign-in is username + password.** Signup collects a username, display name, email, and password; `email_for_username` (a Postgres RPC) resolves a username to its email so `signInWithPassword` can run. The actual `<input>` fields use `autoComplete="username"`/`"current-password"`/`"new-password"` so the browser can offer to save/fill them.
-- **Email OTP (code or link) is now used only for password reset/recovery** — "Forgot password?" sends a 6-digit code and a recovery link to the account's email; either verifies a short-lived recovery session, then the user sets a new password.
+- **Password reset/recovery is email-link only** — no OTP/code anywhere in the auth flow. "Forgot password?" sends a reset link to the account's email; tapping it signs the person into a short-lived recovery session (the `PASSWORD_RECOVERY` auth event) and brings them back into the app, where they set a new password (entered twice, to catch typos).
+- **Password rule**: 6+ characters, any mix of letters/digits/symbols, no other complexity requirements — just no spaces. Enforced client-side (`validatePassword` in `src/lib/data.js`) and server-side in the `admin-create-user` Edge Function; Supabase Auth's own project-level minimum length should also be checked (see "Manual Supabase Dashboard steps outstanding" below).
 - **Moderator-approved membership**: redeeming a household/group invite code no longer joins immediately. It creates a pending row in `membership_requests`; the household's owner or the group's creator (or any admin/moderator, from the Admin Portal) approves or rejects it. This is what stops someone with a passed-along code from joining unchecked.
 - **Admin Portal** (burger menu → Admin Portal, shown only to admins/moderators): review pending join requests app-wide; browse/search users by username; admins can additionally grant/revoke moderator or admin, disable/re-enable an account (RLS locks a disabled account out of all household/group data immediately), and create or permanently delete accounts.
 
@@ -78,6 +79,8 @@ The Supabase URL and **publishable (anon)** key are inlined in `src/lib/supabase
 ### Manual Supabase Dashboard steps outstanding
 
 - **Leaked password protection is off** (flagged by Supabase's security advisor, now that password auth is live) — worth turning on under Authentication → Policies / Password settings, so Supabase can reject passwords found in known breach lists at signup/reset.
+- **Confirm Auth → Policies → Password settings allow a 6-character minimum** (Supabase's own project-level floor can reject a password the app's client/server checks already accepted) and that OTP expiry settings aren't relevant anymore now that OTP is gone from the app's own flows.
+- **Check the "Reset Password" email template** (Authentication → Email Templates) — if it still references `{{ .Token }}` (the 6-digit code) alongside `{{ .ConfirmationURL }}`, drop the token line so the email only shows the reset link.
 
 ## Deploying to grocio.shoppe5.com
 

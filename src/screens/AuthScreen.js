@@ -5,30 +5,36 @@ import {
   signUpWithUsername,
   resendSignupConfirmation,
   requestPasswordReset,
-  verifyPasswordResetCode,
   setNewPassword,
   validateUsername,
+  validatePassword,
   signOut,
 } from '../lib/data.js';
 import { getRememberMe, setRememberMe } from '../lib/rememberMe.js';
 
 // Shown instead of the normal app when the person arrived via a password
 // reset *link* (App.js tells them apart by the PASSWORD_RECOVERY auth
-// event) rather than the 6-digit code. Supabase already quietly signs
-// them into a short-lived recovery session for this — there's no code to
-// enter here, just the new password — and once it's set we sign them
-// back out so the fresh password is what they actually use to get in,
-// rather than leaving the recovery session itself as their session.
+// event). Supabase already quietly signs them into a short-lived recovery
+// session for this — there's nothing to enter but the new password
+// (typed twice, to catch typos) — and once it's set we sign them back out
+// so the fresh password is what they actually use to get in, rather than
+// leaving the recovery session itself as their session.
 export function RecoveryScreen({ onDone }) {
   const [newPassword, setNewPasswordValue] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const submit = async (e) => {
     e.preventDefault();
     setError('');
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters.');
+    const badPassword = validatePassword(newPassword);
+    if (badPassword) {
+      setError(badPassword);
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('Those two passwords don’t match.');
       return;
     }
     setBusy(true);
@@ -55,12 +61,23 @@ export function RecoveryScreen({ onDone }) {
           <input
             type="password"
             required
-            minlength="8"
+            minlength="6"
             autoComplete="new-password"
             autoFocus
-            placeholder="At least 8 characters"
+            placeholder="At least 6 characters, no spaces"
             value=${newPassword}
             onInput=${(e) => setNewPasswordValue(e.target.value)}
+          />
+          <div style=${{ height: '10px' }} />
+          <label class="hint">Re-enter new password</label>
+          <input
+            type="password"
+            required
+            minlength="6"
+            autoComplete="new-password"
+            placeholder="Same password again"
+            value=${confirmPassword}
+            onInput=${(e) => setConfirmPassword(e.target.value)}
           />
           <div style=${{ height: '12px' }} />
           <button class="btn btn-primary" type="submit" disabled=${busy}>
@@ -73,7 +90,7 @@ export function RecoveryScreen({ onDone }) {
   `;
 }
 
-// Four modes:
+// Three modes:
 //  - signin: email (or username) + password — labeled "Email address"
 //    since that's what most people will type without thinking, but a
 //    username still works for anyone used to it (the day-to-day path;
@@ -81,9 +98,10 @@ export function RecoveryScreen({ onDone }) {
 //  - signup: username + display name + email + password. Email is still
 //    needed — it's how Supabase Auth actually identifies the account, and
 //    it's where password-reset/recovery mail goes.
-//  - forgot: enter the email on file; sends a 6-digit recovery code (and a
-//    recovery link, as a fallback for tapping it instead).
-//  - forgot-verify: enter that code, then set a new password.
+//  - forgot: enter the email on file; sends a password reset *link* only
+//    (no OTP/code anywhere in this flow). Tapping the link brings them
+//    back into Grocio and hands off to RecoveryScreen above, where the
+//    new password is actually set (twice, to catch typos).
 export function AuthScreen() {
   const [mode, setMode] = useState('signin');
   const [error, setError] = useState('');
@@ -104,11 +122,9 @@ export function AuthScreen() {
   // Forgot password
   const [resetEmail, setResetEmail] = useState('');
   const [resetSent, setResetSent] = useState(false);
-  const [resetCode, setResetCode] = useState('');
-  const [newPassword, setNewPasswordValue] = useState('');
 
-  // Resend (the signup-confirmation email and the forgot-password code/
-  // link both use this — only one of those two screens is ever showing at
+  // Resend (the signup-confirmation email and the forgot-password link
+  // both use this — only one of those two screens is ever showing at
   // once, so one shared cooldown is enough). A plain countdown rather
   // than letting someone immediately re-trigger the same email, which
   // just invites hitting Supabase's own rate limit instead of a clear
@@ -181,8 +197,9 @@ export function AuthScreen() {
       setError('Username must be 3-20 characters: lowercase letters, numbers, underscore only.');
       return;
     }
-    if (suPassword.length < 8) {
-      setError('Password must be at least 8 characters.');
+    const badPassword = validatePassword(suPassword);
+    if (badPassword) {
+      setError(badPassword);
       return;
     }
     setBusy(true);
@@ -216,26 +233,6 @@ export function AuthScreen() {
       setResendCooldown(0);
     } catch (err) {
       setError(err.message || 'Could not send a reset email.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submitVerifyReset = async (e) => {
-    e.preventDefault();
-    setError('');
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters.');
-      return;
-    }
-    setBusy(true);
-    try {
-      await verifyPasswordResetCode(resetEmail.trim(), resetCode);
-      await setNewPassword(newPassword);
-      // Signs the user straight in on the new password — App.js picks up
-      // the now-active recovery-turned-real session automatically.
-    } catch (err) {
-      setError(err.message || "That code didn't work — check it and try again.");
     } finally {
       setBusy(false);
     }
@@ -296,9 +293,9 @@ export function AuthScreen() {
           <input
             type="password"
             required
-            minlength="8"
+            minlength="6"
             autoComplete="new-password"
-            placeholder="At least 8 characters"
+            placeholder="At least 6 characters, no spaces"
             value=${suPassword}
             onInput=${(e) => setSuPassword(e.target.value)}
           />
@@ -314,43 +311,17 @@ export function AuthScreen() {
   } else if (mode === 'forgot') {
     body = resetSent
       ? html`<div class="card">
-          <p>Check <strong>${resetEmail}</strong> for a 6-digit code (and a reset link, if you'd rather tap that instead).</p>
-          <form onSubmit=${submitVerifyReset}>
-            <label class="hint">Enter the code</label>
-            <input
-              type="text"
-              inputmode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              maxlength="8"
-              placeholder="123456"
-              value=${resetCode}
-              onInput=${(e) => setResetCode(e.target.value)}
-              style=${{ textAlign: 'center', fontSize: '22px', fontWeight: 700, letterSpacing: '4px' }}
-            />
-            <div style=${{ height: '10px' }} />
-            <label class="hint">New password</label>
-            <input
-              type="password"
-              required
-              minlength="8"
-              autoComplete="new-password"
-              placeholder="At least 8 characters"
-              value=${newPassword}
-              onInput=${(e) => setNewPasswordValue(e.target.value)}
-            />
-            <div style=${{ height: '12px' }} />
-            <button class="btn btn-primary" type="submit" disabled=${busy || !resetCode.trim() || !newPassword}>
-              ${busy ? 'Saving…' : 'Verify & set new password'}
-            </button>
-            ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
-          </form>
+          <p>Check <strong>${resetEmail}</strong> for a password reset link.</p>
+          <p class="hint">Tap it and you'll land back in Grocio to set a new password.</p>
           <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${doResendReset} disabled=${resendBusy || resendCooldown > 0}>
-            ${resendBusy ? 'Sending…' : resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Didn't get it? Resend code"}
+            ${resendBusy ? 'Sending…' : resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Didn't get it? Resend link"}
           </button>
           ${resendNote && html`<p class="hint" style=${{ marginTop: 6 }}>${resendNote}</p>`}
-          <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => { setResetSent(false); setResetCode(''); setResendNote(''); setResendCooldown(0); }}>
+          <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => { setResetSent(false); setResendNote(''); setResendCooldown(0); }}>
             Use a different email
+          </button>
+          <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => goTo('signin')}>
+            Back to sign in
           </button>
         </div>`
       : html`<form class="card" onSubmit=${submitRequestReset}>
@@ -365,7 +336,7 @@ export function AuthScreen() {
           />
           <div style=${{ height: '12px' }} />
           <button class="btn btn-primary" type="submit" disabled=${busy}>
-            ${busy ? 'Sending…' : 'Send reset code'}
+            ${busy ? 'Sending…' : 'Send reset link'}
           </button>
           ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
           <button type="button" class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => goTo('signin')}>

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { html } from '../lib/html.js';
-import { fetchMyProfile, updateMyProfile, changePasswordAndSignOut } from '../lib/data.js';
+import { fetchMyProfile, updateMyProfile, changePasswordAndSignOut, validatePassword } from '../lib/data.js';
 import { COUNTRIES, CURRENCIES, countryByCode } from '../lib/countries.js';
 
 // Splits the stored "+<dial> <number>" phone string back into its two
@@ -84,8 +84,9 @@ export function ProfileScreen({ nav }) {
   const savePassword = async (e) => {
     e.preventDefault();
     setError('');
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters.');
+    const badPassword = validatePassword(newPassword);
+    if (badPassword) {
+      setError(badPassword);
       return;
     }
     const ok = window.confirm(
@@ -168,9 +169,9 @@ export function ProfileScreen({ nav }) {
               <label class="hint">New password</label>
               <input
                 type="password"
-                minlength="8"
+                minlength="6"
                 autoComplete="new-password"
-                placeholder="At least 8 characters"
+                placeholder="At least 6 characters, no spaces"
                 value=${newPassword}
                 onInput=${(e) => setNewPassword(e.target.value)}
               />

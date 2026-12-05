@@ -11,6 +11,7 @@ import {
   adminCreateUser,
   adminDeleteUser,
   fetchAllFeedback,
+  validatePassword,
 } from '../lib/data.js';
 
 // Accessible to admins and moderators alike (the burger menu only shows the
@@ -107,6 +108,11 @@ export function AdminScreen({ nav, user, role }) {
   const submitCreate = async (e) => {
     e.preventDefault();
     setError('');
+    const badPassword = validatePassword(newUser.password);
+    if (badPassword) {
+      setError(badPassword);
+      return;
+    }
     setBusy(true);
     try {
       await adminCreateUser(newUser);
@@ -201,7 +207,7 @@ export function AdminScreen({ nav, user, role }) {
                         onInput=${(e) => setNewUser({ ...newUser, email: e.target.value })} />
                       <div style=${{ height: '8px' }} />
                       <label class="hint">Temporary password</label>
-                      <input type="text" required minlength="8" placeholder="At least 8 characters" value=${newUser.password}
+                      <input type="text" required minlength="6" placeholder="At least 6 characters, no spaces" value=${newUser.password}
                         onInput=${(e) => setNewUser({ ...newUser, password: e.target.value })} />
                       <div style=${{ height: '10px' }} />
                       <div class="btn-row">

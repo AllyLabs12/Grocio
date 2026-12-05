@@ -4,8 +4,11 @@ import { supabase, SUPABASE_FUNCTIONS_URL } from './supabaseClient.js';
 //
 // Day-to-day sign-in is username + password (signInWithUsername /
 // signUpWithUsername below) — the browser can offer to save those.
-// Email OTP (code or link) is kept only for the forgot-password / account
-// recovery flow (requestPasswordReset / verifyPasswordResetCode).
+// Forgot-password / account recovery is email-link only (requestPasswordReset)
+// — no OTP/code anywhere in the flow. Supabase signs the person into a
+// short-lived recovery session when they tap the link (see onAuthChange's
+// PASSWORD_RECOVERY event below and RecoveryScreen in AuthScreen.js), and
+// setNewPassword finishes it.
 
 export async function getSession() {
   const { data } = await supabase.auth.getSession();
@@ -29,11 +32,24 @@ export function validateUsername(username) {
   return USERNAME_RE.test((username || '').trim().toLowerCase());
 }
 
+// Password rule, applied everywhere a password is set (sign-up, forgot-
+// password recovery, profile change, admin-created accounts): 6 or more
+// characters, any mix of letters/digits/symbols — no complexity
+// requirements — just no spaces anywhere in it.
+export function validatePassword(password) {
+  const pw = password || '';
+  if (pw.length < 6) return 'Password must be at least 6 characters.';
+  if (/\s/.test(pw)) return 'Password cannot contain spaces.';
+  return null;
+}
+
 export async function signUpWithUsername({ username, email, password, displayName }) {
   const uname = username.trim().toLowerCase();
   if (!validateUsername(uname)) {
     throw new Error('Username must be 3-20 characters: lowercase letters, numbers, underscore only.');
   }
+  const badPassword = validatePassword(password);
+  if (badPassword) throw new Error(badPassword);
   const { data, error } = await supabase.auth.signUp({
     email: email.trim(),
     password,
@@ -95,23 +111,9 @@ export async function requestPasswordReset(email) {
   if (error) throw error;
 }
 
-// Verifying the 6-digit recovery code (sent alongside the recovery link —
-// same email, same reasoning as the old magic-link flow: a link tapped
-// from an email app often opens in that app's own in-app browser, a
-// separate storage context from wherever Grocio is actually used, so the
-// code is the reliable path) signs the user into a short-lived recovery
-// session, just long enough to set a new password.
-export async function verifyPasswordResetCode(email, code) {
-  const { data, error } = await supabase.auth.verifyOtp({
-    email: email.trim(),
-    token: code.trim(),
-    type: 'recovery',
-  });
-  if (error) throw error;
-  return data;
-}
-
 export async function setNewPassword(password) {
+  const bad = validatePassword(password);
+  if (bad) throw new Error(bad);
   const { error } = await supabase.auth.updateUser({ password });
   if (error) throw error;
 }
