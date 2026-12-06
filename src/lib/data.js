@@ -2,13 +2,17 @@ import { supabase, SUPABASE_FUNCTIONS_URL } from './supabaseClient.js';
 
 // ---------- Auth ----------
 //
-// Day-to-day sign-in is username + password (signInWithUsername /
-// signUpWithUsername below) — the browser can offer to save those.
-// Forgot-password / account recovery is email-link only (requestPasswordReset)
-// — no OTP/code anywhere in the flow. Supabase signs the person into a
-// short-lived recovery session when they tap the link (see onAuthChange's
-// PASSWORD_RECOVERY event below and RecoveryScreen in AuthScreen.js), and
-// setNewPassword finishes it.
+// Day-to-day sign-in is email + password only (signIn below) — no username
+// fallback, no OTP, no magic links, no social providers. Forgot-password /
+// account recovery is email-link only (requestPasswordReset) — same as
+// before. Supabase signs the person into a short-lived recovery session
+// when they tap the link (see onAuthChange's PASSWORD_RECOVERY event below
+// and RecoveryScreen in AuthScreen.js), and setNewPassword finishes it.
+//
+// Email verification is enforced by Supabase itself: with "Confirm email"
+// on (Authentication → Settings in the dashboard), signInWithPassword
+// already rejects an unconfirmed account, so there's nothing extra to
+// check client-side beyond showing a clear message — see signIn below.
 
 export async function getSession() {
   const { data } = await supabase.auth.getSession();
@@ -28,8 +32,20 @@ export function onAuthChange(cb) {
 
 const USERNAME_RE = /^[a-z0-9_]{3,20}$/;
 
+// Still used by the Admin Portal's "create account outright" tool
+// (AdminScreen.js) — the only remaining place that collects a username.
 export function validateUsername(username) {
   return USERNAME_RE.test((username || '').trim().toLowerCase());
+}
+
+// Full Name on the Create Account form: 2-100 characters, same bounds the
+// spec gives. Returns an error string, or null if it's fine — same calling
+// convention as validatePassword below.
+export function validateFullName(name) {
+  const trimmed = (name || '').trim();
+  if (trimmed.length < 2) return 'Full name must be at least 2 characters.';
+  if (trimmed.length > 100) return 'Full name must be 100 characters or fewer.';
+  return null;
 }
 
 // Password rule, applied everywhere a password is set (sign-up, forgot-
@@ -43,18 +59,25 @@ export function validatePassword(password) {
   return null;
 }
 
-export async function signUpWithUsername({ username, email, password, displayName }) {
-  const uname = username.trim().toLowerCase();
-  if (!validateUsername(uname)) {
-    throw new Error('Username must be 3-20 characters: lowercase letters, numbers, underscore only.');
-  }
+// Full Name, Country, Mobile Number, Email, Password — the mandatory
+// Create Account fields. country is the ISO-3166 alpha-2 code, phone is
+// the complete international-format number (dial code + number, e.g.
+// "+971 501234567"); both are passed through signUp's metadata so
+// handle_new_user (migration 20261206000000) can seed them onto the new
+// profile row in the same transaction, rather than needing a second
+// Profile-screen save right after.
+export async function signUp({ fullName, country, phone, email, password }) {
   const badPassword = validatePassword(password);
   if (badPassword) throw new Error(badPassword);
   const { data, error } = await supabase.auth.signUp({
     email: email.trim(),
     password,
     options: {
-      data: { username: uname, display_name: (displayName || uname).trim() },
+      data: {
+        display_name: fullName.trim(),
+        country: country || null,
+        phone: phone || null,
+      },
       emailRedirectTo: window.location.origin,
     },
   });
@@ -62,29 +85,27 @@ export async function signUpWithUsername({ username, email, password, displayNam
   return data;
 }
 
-// The sign-in field is labeled "Email address" (less confusing for most
-// people than "Username"), but existing accounts and muscle memory still
-// work: if what's typed looks like an email, sign in with it directly;
-// otherwise treat it as a username and resolve it to an email first (via
-// the email_for_username RPC), same as before. Supabase Auth itself only
-// ever keys sign-in on email. autoComplete="username"/"current-password"
-// on the actual <input> fields (AuthScreen.js) is what lets the browser
-// offer to save/fill these regardless of which one is in the box —
-// "username" is the correct autocomplete token for a login identifier
-// field even when it holds an email address.
-export async function signInWithUsername(identifier, password) {
-  const trimmed = identifier.trim();
-  let email = trimmed;
-  if (!trimmed.includes('@')) {
-    const { data: resolved, error: lookupErr } = await supabase.rpc('email_for_username', { uname: trimmed });
-    if (lookupErr) throw lookupErr;
-    if (!resolved) throw new Error('No account with that email — check it, or sign up.');
-    email = resolved;
+// Email + password, nothing else. If "Confirm email" is on in the Supabase
+// dashboard (see migration 20261206000000's closing note), signInWithPassword
+// itself rejects an unconfirmed account — the message below is rewritten
+// for that case so it reads as "verify your email", not a wrong-password
+// guess.
+export async function signIn(email, password) {
+  const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+  if (error) {
+    if (/confirm/i.test(error.message || '')) {
+      throw new Error('Please verify your email before logging in. Check your inbox for the link.');
+    }
+    throw error;
   }
-
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw error;
   return data;
+}
+
+// Stamps the self-service last_login_at mirror (migration 20261206000000)
+// right after a successful sign-in. Best-effort — a failure here should
+// never block getting into the app, so callers fire-and-forget this.
+export async function recordLogin(userId) {
+  await supabase.from('profiles').update({ last_login_at: new Date().toISOString() }).eq('id', userId);
 }
 
 // Re-sends the "confirm your account" email signUp() already triggered —
@@ -1379,14 +1400,20 @@ export async function fetchMyRole(userId) {
 }
 
 // All profiles visible to staff (RLS's "profiles staff read" policy), with
-// an optional username search. Role management is admin-only, so the
-// caller also needs fetchUserRoles to know who already has one.
+// an optional search. Matches on username OR display name — new signups no
+// longer have a username (the public Create Account form doesn't collect
+// one anymore), so a username-only search would silently miss them.
+// Role management is admin-only, so the caller also needs fetchUserRoles
+// to know who already has one.
 export async function fetchAllProfiles(search) {
   let q = supabase
     .from('profiles')
     .select('id, username, display_name, email, disabled, default_household_id, created_at')
     .order('created_at', { ascending: false });
-  if (search?.trim()) q = q.ilike('username', `%${search.trim()}%`);
+  if (search?.trim()) {
+    const term = search.trim();
+    q = q.or(`username.ilike.%${term}%,display_name.ilike.%${term}%`);
+  }
   const { data, error } = await q;
   if (error) throw error;
   return data;

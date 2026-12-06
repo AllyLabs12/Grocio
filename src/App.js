@@ -1,8 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { html } from './lib/html.js';
-import { getSession, onAuthChange, ensureDefaultHousehold, fetchMyRole, fetchMyAccountStatus, signOut } from './lib/data.js';
+import { getSession, onAuthChange, ensureDefaultHousehold, fetchMyRole, fetchMyAccountStatus, recordLogin, signOut } from './lib/data.js';
 import { capturePendingInviteFromUrl, consumePendingInvite } from './lib/pendingInvite.js';
-import { AuthScreen, RecoveryScreen } from './screens/AuthScreen.js';
+import { consumeJustVerifiedEmailFlag } from './lib/emailVerification.js';
+import { AuthScreen, RecoveryScreen, EmailVerifiedScreen } from './screens/AuthScreen.js';
 import { HomeScreen } from './screens/HomeScreen.js';
 import { NewListScreen } from './screens/NewListScreen.js';
 import { AddItemsScreen } from './screens/AddItemsScreen.js';
@@ -33,6 +34,14 @@ export function App() {
   // over the whole screen until a new password is set, instead of
   // silently dropping the person into the app on a recovery session.
   const [recoveryMode, setRecoveryMode] = useState(false);
+  // True for the one render right after a Create Account confirmation link
+  // is clicked — see lib/emailVerification.js for how this is detected
+  // (there's no dedicated auth event for it the way PASSWORD_RECOVERY is
+  // for password resets, so it's a URL-hash flag instead). Takes over the
+  // whole screen the same way recoveryMode does, and signs the person back
+  // out immediately so "Email Verified Successfully" ends with an actual
+  // Login step rather than silently leaving them signed in.
+  const [justVerifiedEmail, setJustVerifiedEmail] = useState(false);
 
   // Capture a shared invite code from the URL immediately, before sign-in
   // might whisk it away (see pendingInvite.js for why).
@@ -43,9 +52,15 @@ export function App() {
   useEffect(() => {
     getSession().then(setSession);
     return onAuthChange((sess, event) => {
+      if (event === 'SIGNED_IN' && sess?.user && consumeJustVerifiedEmailFlag()) {
+        setJustVerifiedEmail(true);
+        signOut();
+        return;
+      }
       setSession(sess);
       if (event === 'PASSWORD_RECOVERY') setRecoveryMode(true);
       if (event === 'SIGNED_OUT') setRecoveryMode(false);
+      if (event === 'SIGNED_IN' && sess?.user) recordLogin(sess.user.id).catch(() => {});
     });
   }, []);
 
@@ -148,6 +163,9 @@ export function App() {
     setStack((s) => [...s.slice(0, -1), { name, params }]);
   }, []);
 
+  if (justVerifiedEmail) {
+    return html`<${EmailVerifiedScreen} onDone=${() => setJustVerifiedEmail(false)} />`;
+  }
   if (session === undefined) {
     return html`<div class="app-shell"><div class="content"><p>Loading…</p></div></div>`;
   }

@@ -1,16 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { html } from '../lib/html.js';
 import {
-  signInWithUsername,
-  signUpWithUsername,
+  signIn,
+  signUp,
   resendSignupConfirmation,
   requestPasswordReset,
   setNewPassword,
-  validateUsername,
+  validateFullName,
   validatePassword,
   signOut,
 } from '../lib/data.js';
 import { getRememberMe, setRememberMe } from '../lib/rememberMe.js';
+import { COUNTRIES, countryByCode } from '../lib/countries.js';
 
 // Shown instead of the normal app when the person arrived via a password
 // reset *link* (App.js tells them apart by the PASSWORD_RECOVERY auth
@@ -90,14 +91,35 @@ export function RecoveryScreen({ onDone }) {
   `;
 }
 
+// Shown once, right after a Create Account confirmation link is clicked
+// (App.js detects this via the "grocio-just-verified-email" flag — see
+// lib/emailVerification.js — and signs the person back out first, the
+// same way RecoveryScreen above does for password resets). Nothing to do
+// here but confirm it worked and hand them to the Login form.
+export function EmailVerifiedScreen({ onDone }) {
+  return html`
+    <div class="auth-wrap">
+      <div class="hero">
+        <img src="/assets/grocio-hero.png" alt="Grocio — Your Groceries & Shopping companion, by Shoppe5.com" />
+      </div>
+      <div class="auth-body">
+        <div class="card">
+          <p style=${{ fontWeight: 700, marginTop: 0 }}>Email Verified Successfully</p>
+          <p class="hint">Your account is now ready to use.</p>
+          <button class="btn btn-primary" style=${{ marginTop: 8 }} onClick=${onDone}>Login</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
 // Three modes:
-//  - signin: email (or username) + password — labeled "Email address"
-//    since that's what most people will type without thinking, but a
-//    username still works for anyone used to it (the day-to-day path;
-//    browsers can offer to save this).
-//  - signup: username + display name + email + password. Email is still
-//    needed — it's how Supabase Auth actually identifies the account, and
-//    it's where password-reset/recovery mail goes.
+//  - signin: Login — Email Address + Password only. No username, no OTP,
+//    no magic links, no social providers.
+//  - signup: Create Account — Full Name, Country, Mobile Number (with
+//    country code), Email Address, Password, Confirm Password. Account
+//    can't log in until the email is verified (enforced by Supabase itself
+//    when "Confirm email" is on — see signIn in data.js).
 //  - forgot: enter the email on file; sends a password reset *link* only
 //    (no OTP/code anywhere in this flow). Tapping the link brings them
 //    back into Grocio and hands off to RecoveryScreen above, where the
@@ -107,16 +129,19 @@ export function AuthScreen() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Sign in
-  const [username, setUsername] = useState('');
+  // Login
+  const [loginEmail, setLoginEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(getRememberMe);
 
-  // Sign up
-  const [suUsername, setSuUsername] = useState('');
-  const [suDisplayName, setSuDisplayName] = useState('');
+  // Create Account
+  const [suFullName, setSuFullName] = useState('');
+  const [suCountry, setSuCountry] = useState('');
+  const [suDial, setSuDial] = useState('+971');
+  const [suPhoneNumber, setSuPhoneNumber] = useState('');
   const [suEmail, setSuEmail] = useState('');
   const [suPassword, setSuPassword] = useState('');
+  const [suConfirmPassword, setSuConfirmPassword] = useState('');
   const [signedUp, setSignedUp] = useState(false);
 
   // Forgot password
@@ -142,6 +167,15 @@ export function AuthScreen() {
     setMode(m);
     setError('');
     setResendNote('');
+  };
+
+  // Picking a country suggests its dial code as a starting point (same
+  // pattern as ProfileScreen.js) — not forced, since a SIM from one
+  // country and residence in another both happen.
+  const onCountryChange = (code) => {
+    setSuCountry(code);
+    const c = countryByCode(code);
+    if (c) setSuDial(c.dial);
   };
 
   const doResendSignup = async () => {
@@ -182,7 +216,7 @@ export function AuthScreen() {
       // (stays signed in after closing the browser) or sessionStorage
       // (signed out once the browser/tab closes).
       setRememberMe(remember);
-      await signInWithUsername(username.trim(), password);
+      await signIn(loginEmail.trim(), password);
     } catch (err) {
       setError(err.message || 'Could not sign in. Check your email and password.');
     } finally {
@@ -193,8 +227,17 @@ export function AuthScreen() {
   const submitSignUp = async (e) => {
     e.preventDefault();
     setError('');
-    if (!validateUsername(suUsername)) {
-      setError('Username must be 3-20 characters: lowercase letters, numbers, underscore only.');
+    const badName = validateFullName(suFullName);
+    if (badName) {
+      setError(badName);
+      return;
+    }
+    if (!suCountry) {
+      setError('Please select your country.');
+      return;
+    }
+    if (!suPhoneNumber.trim()) {
+      setError('Please enter your mobile number.');
       return;
     }
     const badPassword = validatePassword(suPassword);
@@ -202,14 +245,19 @@ export function AuthScreen() {
       setError(badPassword);
       return;
     }
+    if (suPassword !== suConfirmPassword) {
+      setError('Those two passwords don’t match.');
+      return;
+    }
     setBusy(true);
     try {
       setRememberMe(remember);
-      const result = await signUpWithUsername({
-        username: suUsername,
+      const result = await signUp({
+        fullName: suFullName,
+        country: suCountry,
+        phone: `${suDial} ${suPhoneNumber.trim()}`,
         email: suEmail.trim(),
         password: suPassword,
-        displayName: suDisplayName,
       });
       // If email confirmation is on, there's no session yet until they
       // confirm; if it's off, signUp already returns a session and
@@ -243,43 +291,51 @@ export function AuthScreen() {
   if (mode === 'signup') {
     body = signedUp
       ? html`<div class="card">
-          <p>Almost there — check <strong>${suEmail}</strong> to confirm your account, then sign in.</p>
-          <p class="hint">Didn't get it? Check spam, or send it again.</p>
+          <p style=${{ fontWeight: 700, marginTop: 0 }}>Check your email.</p>
+          <p>We've sent a verification link to <strong>${suEmail}</strong>.</p>
+          <p class="hint">Please verify your email before logging in.</p>
           <button class="btn btn-secondary" onClick=${doResendSignup} disabled=${resendBusy || resendCooldown > 0}>
-            ${resendBusy ? 'Sending…' : resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend confirmation email'}
+            ${resendBusy ? 'Sending…' : resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend Verification Email'}
           </button>
           ${resendNote && html`<p class="hint" style=${{ marginTop: 6 }}>${resendNote}</p>`}
-          <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => { setSignedUp(false); goTo('signin'); }}>Back to sign in</button>
+          <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => { setSignedUp(false); goTo('signin'); }}>Back to Login</button>
         </div>`
       : html`<form class="card" onSubmit=${submitSignUp}>
-          <label class="hint">Username</label>
-          <div class="field-sample-wrap">
+          <label class="hint">Full Name</label>
+          <input
+            type="text"
+            required
+            minlength="2"
+            maxlength="100"
+            autoComplete="name"
+            placeholder="Your full name"
+            value=${suFullName}
+            onInput=${(e) => setSuFullName(e.target.value)}
+          />
+          <div style=${{ height: '10px' }} />
+          <label class="hint">Country</label>
+          <select required value=${suCountry} onChange=${(e) => onCountryChange(e.target.value)}>
+            <option value="">— Select —</option>
+            ${COUNTRIES.map((c) => html`<option value=${c.code} key=${c.code}>${c.name}</option>`)}
+          </select>
+          <div style=${{ height: '10px' }} />
+          <label class="hint">Mobile Number</label>
+          <div class="qty-row-controls" style=${{ paddingLeft: 0 }}>
+            <select class="unit-select control-sm" style=${{ maxWidth: '110px' }} value=${suDial} onChange=${(e) => setSuDial(e.target.value)}>
+              ${COUNTRIES.map((c) => html`<option value=${c.dial} key=${c.code}>${c.dial} ${c.code}</option>`)}
+            </select>
             <input
-              type="text"
+              type="tel"
               required
-              autoComplete="username"
-              value=${suUsername}
-              onInput=${(e) => setSuUsername(e.target.value.toLowerCase())}
+              autoComplete="tel-national"
+              placeholder="50 123 4567"
+              value=${suPhoneNumber}
+              onInput=${(e) => setSuPhoneNumber(e.target.value)}
+              style=${{ flex: 1 }}
             />
-            ${!suUsername && html`
-              <span class="field-sample">Mohammed14 <span class="hint-fine">(Sample User)</span></span>
-            `}
           </div>
           <div style=${{ height: '10px' }} />
-          <label class="hint">Display name</label>
-          <div class="field-sample-wrap">
-            <input
-              type="text"
-              autoComplete="name"
-              value=${suDisplayName}
-              onInput=${(e) => setSuDisplayName(e.target.value)}
-            />
-            ${!suDisplayName && html`
-              <span class="field-sample">Mohammed Hussain <span class="hint-fine">(Sample Name)</span></span>
-            `}
-          </div>
-          <div style=${{ height: '10px' }} />
-          <label class="hint">Email</label>
+          <label class="hint">Email Address</label>
           <input
             type="email"
             required
@@ -288,7 +344,7 @@ export function AuthScreen() {
             value=${suEmail}
             onInput=${(e) => setSuEmail(e.target.value)}
           />
-          <p class="hint" style=${{ marginTop: 2 }}>Also used to sign in — your username works too.</p>
+          <div style=${{ height: '10px' }} />
           <label class="hint">Password</label>
           <input
             type="password"
@@ -299,13 +355,24 @@ export function AuthScreen() {
             value=${suPassword}
             onInput=${(e) => setSuPassword(e.target.value)}
           />
+          <div style=${{ height: '10px' }} />
+          <label class="hint">Confirm Password</label>
+          <input
+            type="password"
+            required
+            minlength="6"
+            autoComplete="new-password"
+            placeholder="Same password again"
+            value=${suConfirmPassword}
+            onInput=${(e) => setSuConfirmPassword(e.target.value)}
+          />
           <div style=${{ height: '12px' }} />
           <button class="btn btn-primary" type="submit" disabled=${busy}>
-            ${busy ? 'Creating account…' : 'Create account'}
+            ${busy ? 'Creating account…' : 'Create Account'}
           </button>
           ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
           <button type="button" class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => goTo('signin')}>
-            Already have an account? Sign in
+            Already have an account? Login
           </button>
         </form>`;
   } else if (mode === 'forgot') {
@@ -321,11 +388,11 @@ export function AuthScreen() {
             Use a different email
           </button>
           <button class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => goTo('signin')}>
-            Back to sign in
+            Back to Login
           </button>
         </div>`
       : html`<form class="card" onSubmit=${submitRequestReset}>
-          <label class="hint">Email on your account</label>
+          <label class="hint">Email Address</label>
           <input
             type="email"
             required
@@ -336,24 +403,24 @@ export function AuthScreen() {
           />
           <div style=${{ height: '12px' }} />
           <button class="btn btn-primary" type="submit" disabled=${busy}>
-            ${busy ? 'Sending…' : 'Send reset link'}
+            ${busy ? 'Sending…' : 'Send Reset Link'}
           </button>
           ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
           <button type="button" class="btn btn-secondary" style=${{ marginTop: 8 }} onClick=${() => goTo('signin')}>
-            Back to sign in
+            Back to Login
           </button>
         </form>`;
   } else {
     body = html`<form class="card" onSubmit=${submitSignIn}>
-      <label class="hint">Email address</label>
+      <label class="hint">Email Address</label>
       <input
-        type="text"
+        type="email"
         required
         autoComplete="username"
         autoFocus
         placeholder="you@example.com"
-        value=${username}
-        onInput=${(e) => setUsername(e.target.value)}
+        value=${loginEmail}
+        onInput=${(e) => setLoginEmail(e.target.value)}
       />
       <div style=${{ height: '10px' }} />
       <label class="hint">Password</label>
@@ -371,12 +438,12 @@ export function AuthScreen() {
       </label>
       <div style=${{ height: '12px' }} />
       <button class="btn btn-primary" type="submit" disabled=${busy}>
-        ${busy ? 'Signing in…' : 'Sign in'}
+        ${busy ? 'Logging in…' : 'Login'}
       </button>
       ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
       <div class="btn-row" style=${{ marginTop: 10 }}>
-        <button type="button" class="btn btn-secondary" onClick=${() => goTo('forgot')}>Forgot password?</button>
-        <button type="button" class="btn btn-secondary" onClick=${() => goTo('signup')}>Create account</button>
+        <button type="button" class="btn btn-secondary" onClick=${() => goTo('forgot')}>Forgot Password?</button>
+        <button type="button" class="btn btn-secondary" onClick=${() => goTo('signup')}>Create Account</button>
       </div>
     </form>`;
   }

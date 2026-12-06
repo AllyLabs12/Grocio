@@ -115,9 +115,9 @@ export function ProfileScreen({ nav }) {
         ${error && html`<p class="hint" style=${{ color: 'var(--danger)' }}>${error}</p>`}
         ${profile && html`
           <form class="card" onSubmit=${saveProfile}>
-            <p class="hint" style=${{ marginTop: 0 }}>Signed in as <strong>${profile.username}</strong> (${profile.email})</p>
+            <p class="hint" style=${{ marginTop: 0 }}>Signed in as <strong>${profile.display_name || profile.username || profile.email}</strong> (${profile.email})</p>
 
-            <label class="hint">Name</label>
+            <label class="hint">Full Name</label>
             <input
               type="text"
               placeholder="Your name"

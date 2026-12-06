@@ -20,6 +20,16 @@
         document.documentElement.setAttribute('data-theme', 'light');
       }
     })();
+    // Must run before the Supabase client (created at module-import time)
+    // consumes/clears the URL hash via detectSessionInUrl — see
+    // src/lib/emailVerification.js for why this can't just live there.
+    (function () {
+      try {
+        if (/type=signup/.test(window.location.hash)) {
+          sessionStorage.setItem('grocio-just-verified-email', '1');
+        }
+      } catch (e) {}
+    })();
   </script>
   <script type="importmap">
   {
