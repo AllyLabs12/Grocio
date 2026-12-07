@@ -1,0 +1,38 @@
+name: Supabase keep-alive
+
+# Supabase's Free plan pauses a project after ~7 days with no database
+# activity. This workflow runs every 3 days and makes one small, real
+# query against the project's database (via PostgREST) so the project
+# never goes long enough without activity to be paused.
+#
+# It reads from a dedicated `heartbeat` table (one row, no real data)
+# that anon has SELECT on, rather than any of the app's real tables,
+# all of which are RLS-protected for actual users only.
+#
+# SUPABASE_ANON_KEY below is this project's public anon/publishable
+# key — safe to read here, since it's restricted by Row Level Security
+# the same way it is from the app itself.
+
+on:
+  schedule:
+    - cron: "42 5 */3 * *"  # every 3 days at 05:42 UTC
+  workflow_dispatch: {}      # allow a manual run from the Actions tab
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Query Supabase to keep the project active
+        env:
+          SUPABASE_URL: "https://cngngidmylonsqbuabix.supabase.co"
+          SUPABASE_ANON_KEY: "sb_publishable_djidAa_c703a66OjShGF_g_3qeaLlKX"
+        run: |
+          status=$(curl -s -o /tmp/body.json -w "%{http_code}" \
+            "$SUPABASE_URL/rest/v1/heartbeat?select=id&limit=1" \
+            -H "apikey: $SUPABASE_ANON_KEY")
+          echo "Supabase responded with HTTP $status"
+          cat /tmp/body.json
+          if [ "$status" -ge 400 ]; then
+            echo "::warning::Keep-alive ping got HTTP $status from Supabase"
+            exit 1
+          fi
